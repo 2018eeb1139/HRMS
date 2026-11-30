@@ -60,8 +60,8 @@ interface Role {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const CAN_MOVE = new Set(['ADMIN', 'HR', 'HIRING_MANAGER'])
-const CAN_ADD = new Set(['ADMIN', 'HR', 'HIRING_MANAGER'])
+const CAN_MOVE = new Set(['ADMIN', 'HR', 'MANAGER'])
+const CAN_ADD = new Set(['ADMIN', 'HR', 'MANAGER'])
 const CAN_SCREEN = new Set(['ADMIN', 'HR'])
 
 const RECOMMENDATION_VARIANT: Record<string, BadgeVariant> = {

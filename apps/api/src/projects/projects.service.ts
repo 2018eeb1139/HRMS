@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import type { CreateProject, UpdateProject } from '@picode-hr/shared'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -53,5 +53,38 @@ export class ProjectsService {
     const riskLevel = gap <= 0 ? 'LOW' : gap <= 2 ? 'MEDIUM' : 'HIGH'
 
     return { requiredHeadcount, filledHeadcount, gap, openRoles, riskLevel }
+  }
+
+  async assignEmployee(
+    projectId: string,
+    employeeId: string,
+    actor: { id: string; role: string },
+  ) {
+    const [project, employee] = await Promise.all([
+      this.prisma.project.findUnique({
+        where: { id: projectId },
+        select: { id: true, projectManagerId: true },
+      }),
+      this.prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: { id: true },
+      }),
+    ])
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`)
+    if (!employee) throw new NotFoundException(`Employee ${employeeId} not found`)
+    if (
+      actor.role === 'MANAGER' &&
+      project.projectManagerId !== actor.id
+    ) {
+      throw new ForbiddenException('You can only assign employees to your projects')
+    }
+
+    return this.prisma.employeeProject.upsert({
+      where: {
+        employeeId_projectId: { employeeId, projectId },
+      },
+      create: { employeeId, projectId },
+      update: {},
+    })
   }
 }

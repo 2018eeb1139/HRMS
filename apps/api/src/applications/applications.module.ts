@@ -5,5 +5,6 @@ import { ApplicationsController } from './applications.controller'
 @Module({
   providers: [ApplicationsService],
   controllers: [ApplicationsController],
+  exports: [ApplicationsService],
 })
 export class ApplicationsModule {}

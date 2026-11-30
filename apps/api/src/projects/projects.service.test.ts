@@ -25,6 +25,78 @@ const makeRole = (overrides = {}) => ({
 })
 
 describe('ProjectsService', () => {
+  describe('assignEmployee', () => {
+    it('creates an idempotent project assignment', async () => {
+      const assignment = { employeeId: 'employee1', projectId: 'proj1' }
+      const prisma = {
+        project: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'proj1',
+            projectManagerId: 'manager1',
+          }),
+        },
+        employee: { findUnique: vi.fn().mockResolvedValue({ id: 'employee1' }) },
+        employeeProject: {
+          upsert: vi.fn().mockResolvedValue(assignment),
+        },
+      }
+      const svc = new ProjectsService(prisma as never)
+      await expect(
+        svc.assignEmployee('proj1', 'employee1', {
+          id: 'hr1',
+          role: 'HR',
+        }),
+      ).resolves.toEqual(assignment)
+      expect(prisma.employeeProject.upsert).toHaveBeenCalledWith({
+        where: {
+          employeeId_projectId: {
+            employeeId: 'employee1',
+            projectId: 'proj1',
+          },
+        },
+        create: { employeeId: 'employee1', projectId: 'proj1' },
+        update: {},
+      })
+    })
+
+    it('rejects assignments for unknown projects', async () => {
+      const prisma = {
+        project: { findUnique: vi.fn().mockResolvedValue(null) },
+        employee: { findUnique: vi.fn().mockResolvedValue({ id: 'employee1' }) },
+        employeeProject: { upsert: vi.fn() },
+      }
+      const svc = new ProjectsService(prisma as never)
+      await expect(
+        svc.assignEmployee('missing', 'employee1', {
+          id: 'admin1',
+          role: 'ADMIN',
+        }),
+      ).rejects.toThrow(NotFoundException)
+      expect(prisma.employeeProject.upsert).not.toHaveBeenCalled()
+    })
+
+    it('restricts project managers to their own projects', async () => {
+      const prisma = {
+        project: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'proj1',
+            projectManagerId: 'another-manager',
+          }),
+        },
+        employee: { findUnique: vi.fn().mockResolvedValue({ id: 'employee1' }) },
+        employeeProject: { upsert: vi.fn() },
+      }
+      const svc = new ProjectsService(prisma as never)
+      await expect(
+        svc.assignEmployee('proj1', 'employee1', {
+          id: 'manager1',
+          role: 'MANAGER',
+        }),
+      ).rejects.toThrow('You can only assign employees to your projects')
+      expect(prisma.employeeProject.upsert).not.toHaveBeenCalled()
+    })
+  })
+
   describe('getById', () => {
     it('returns the project when found', async () => {
       const project = makeProject()

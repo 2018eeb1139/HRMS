@@ -95,32 +95,32 @@ export class RolesController {
   }
 
   @Post()
-  @Roles("ADMIN", "HR", "HIRING_MANAGER")
+  @Roles("ADMIN", "HR", "MANAGER")
   async create(@Body() body: unknown) {
     return ok(await this.rolesService.create(createRoleSchema.parse(body)));
   }
 
   @Put(":id")
-  @Roles("ADMIN", "HR", "HIRING_MANAGER")
+  @Roles("ADMIN", "HR", "MANAGER")
   async update(@Param("id") id: string, @Body() body: unknown) {
     return ok(await this.rolesService.update(id, updateRoleSchema.parse(body)));
   }
 
   @Delete(":id")
-  @Roles("ADMIN", "HR", "HIRING_MANAGER")
+  @Roles("ADMIN", "HR", "MANAGER")
   async delete(@Param("id") id: string) {
     return ok(await this.rolesService.delete(id));
   }
 
   @Put(":id/status")
-  @Roles("ADMIN", "HR", "HIRING_MANAGER")
+  @Roles("ADMIN", "HR", "MANAGER")
   async setStatus(@Param("id") id: string, @Body() body: unknown) {
     const { status } = z.object({ status: roleStatusSchema }).parse(body);
     return ok(await this.rolesService.setStatus(id, status));
   }
 
   @Post(":id/close")
-  @Roles("ADMIN", "HR", "HIRING_MANAGER")
+  @Roles("ADMIN", "HR", "MANAGER")
   async close(@Param("id") id: string, @Body() body: unknown) {
     return ok(await this.rolesService.close(id, closeRoleSchema.parse(body)));
   }

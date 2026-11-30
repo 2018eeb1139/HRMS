@@ -19,6 +19,16 @@ export interface FunnelApp {
 
 const POSITIVE_RECOMMENDATIONS = new Set(['HIRE', 'STRONG_HIRE'])
 
+const ASSIGNMENT_STAGE_KEYS = new Set([
+  'ASSIGNMENT',
+  'TECH_INTERVIEW_1',
+  'TECH_INTERVIEW_2',
+  'CULTURAL_FIT',
+  'OFFER',
+  'JOINED',
+  'SELECTED',
+])
+
 function isRoundCleared(app: FunnelApp, stageKey: string): boolean {
   const interviews = app.interviews.filter(
     (interview) => interview.stageKey === stageKey,
@@ -37,6 +47,37 @@ function isRoundCleared(app: FunnelApp, stageKey: string): boolean {
   )
 }
 
+function isTech1Completed(app: FunnelApp): boolean {
+  return (
+    app.interviews.some(
+      (interview) =>
+        interview.stageKey === 'TECH_INTERVIEW_1' &&
+        interview.status === 'COMPLETED',
+    ) ||
+    app.interviews.some(
+      (interview) =>
+        interview.stageKey === 'TECH_INTERVIEW' &&
+        interview.status === 'COMPLETED',
+    )
+  )
+}
+
+function isTech2Completed(app: FunnelApp): boolean {
+  return app.interviews.some(
+    (interview) =>
+      interview.stageKey === 'TECH_INTERVIEW_2' &&
+      interview.status === 'COMPLETED',
+  )
+}
+
+function isCulturalFitCleared(app: FunnelApp): boolean {
+  if (isRoundCleared(app, 'CULTURAL_FIT')) return true
+  return (
+    isRoundCleared(app, 'TECH_INTERVIEW') &&
+    isRoundCleared(app, 'HM_INTERVIEW')
+  )
+}
+
 /**
  * Pure function — no side effects, easily unit-tested.
  * Accepts applications with persisted screening, interview, feedback, and offer state.
@@ -45,9 +86,10 @@ function isRoundCleared(app: FunnelApp, stageKey: string): boolean {
 export function computeFunnel(apps: FunnelApp[]): Omit<CampaignFunnel, 'roleId'> {
   let cvReviewed = 0
   let screened = 0
+  let assignment = 0
   let firstInterview = 0
   let secondInterview = 0
-  let selected = 0
+  let culturalFit = 0
   let offer = 0
   let joined = 0
   let rejected = 0
@@ -57,27 +99,20 @@ export function computeFunnel(apps: FunnelApp[]): Omit<CampaignFunnel, 'roleId'>
     if (app.status === 'REJECTED') rejected++
     if (app.status === 'WITHDRAWN') withdrawn++
 
-    // Adding a person to the campaign is the CV-reviewed funnel entry point.
     cvReviewed++
     if (app.matchScore !== null) screened++
+
     if (
-      app.interviews.some(
-        (interview) =>
-          interview.stageKey === 'TECH_INTERVIEW' &&
-          interview.status === 'COMPLETED',
-      )
-    ) firstInterview++
-    if (
-      app.interviews.some(
-        (interview) =>
-          interview.stageKey === 'HM_INTERVIEW' &&
-          interview.status === 'COMPLETED',
-      )
-    ) secondInterview++
-    if (
-      isRoundCleared(app, 'TECH_INTERVIEW') &&
-      isRoundCleared(app, 'HM_INTERVIEW')
-    ) selected++
+      app.currentStage &&
+      ASSIGNMENT_STAGE_KEYS.has(app.currentStage.key)
+    ) {
+      assignment++
+    }
+
+    if (isTech1Completed(app)) firstInterview++
+    if (isTech2Completed(app)) secondInterview++
+    if (isCulturalFitCleared(app)) culturalFit++
+
     if (app.offer) offer++
     if (
       app.status === 'HIRED' ||
@@ -90,9 +125,10 @@ export function computeFunnel(apps: FunnelApp[]): Omit<CampaignFunnel, 'roleId'>
     peopleAdded: apps.length,
     cvReviewed,
     screened,
+    assignment,
     firstInterview,
     secondInterview,
-    selected,
+    culturalFit,
     offer,
     joined,
     rejected,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
@@ -44,8 +44,8 @@ interface CandidateJourneyProps {
 
 // ── Role gates ─────────────────────────────────────────────────────────────
 
-const CAN_MANAGE = new Set(["ADMIN", "HR", "HIRING_MANAGER"]);
-const CAN_INTERVIEW = new Set(["ADMIN", "HR", "HIRING_MANAGER", "INTERVIEWER"]);
+const CAN_MANAGE = new Set(["ADMIN", "HR", "MANAGER"]);
+const CAN_INTERVIEW = new Set(["ADMIN", "HR", "MANAGER"]);
 
 // ── Badge helpers ──────────────────────────────────────────────────────────
 
@@ -81,6 +81,67 @@ const RECOMMENDATION_VARIANT: Record<string, BadgeVariant> = {
 };
 
 const POSITIVE_INTERVIEW_RECOMMENDATIONS = new Set(["HIRE", "STRONG_HIRE"]);
+
+interface Stage {
+  key: string;
+  label: string;
+  order: number;
+  isTerminal?: boolean;
+}
+
+const STAGE_ASSIGNMENT = "ASSIGNMENT";
+const STAGE_TECH_1 = "TECH_INTERVIEW_1";
+const STAGE_TECH_2 = "TECH_INTERVIEW_2";
+const STAGE_CULTURAL = "CULTURAL_FIT";
+
+const INTERVIEW_ROUND_CONFIG = [
+  {
+    key: STAGE_TECH_1,
+    title: "Technical Interview 1",
+    scheduleCta: "+ Schedule technical interview 1",
+    requiresPrior: null as string | null,
+  },
+  {
+    key: STAGE_TECH_2,
+    title: "Technical Interview 2",
+    scheduleCta: "+ Schedule technical interview 2",
+    requiresPrior: STAGE_TECH_1,
+  },
+  {
+    key: STAGE_CULTURAL,
+    title: "Cultural Fit",
+    scheduleCta: "+ Schedule cultural fit interview",
+    requiresPrior: STAGE_TECH_2,
+  },
+] as const;
+
+function stageOrder(stages: Stage[], key: string): number {
+  return stages.find((stage) => stage.key === key)?.order ?? -1;
+}
+
+function isAtOrPastStage(
+  currentKey: string | undefined,
+  stages: Stage[],
+  targetKey: string,
+): boolean {
+  if (!currentKey) return false;
+  const currentOrder = stageOrder(stages, currentKey);
+  const targetOrder = stageOrder(stages, targetKey);
+  if (currentOrder < 0 || targetOrder < 0) return false;
+  return currentOrder >= targetOrder;
+}
+
+function canMakeOfferFromInterviews(interviews: JourneyInterview[]): boolean {
+  const newFlow =
+    isInterviewRoundCleared(interviews, STAGE_TECH_1) &&
+    isInterviewRoundCleared(interviews, STAGE_TECH_2) &&
+    isInterviewRoundCleared(interviews, STAGE_CULTURAL);
+  if (newFlow) return true;
+  return (
+    isInterviewRoundCleared(interviews, "TECH_INTERVIEW") &&
+    isInterviewRoundCleared(interviews, "HM_INTERVIEW")
+  );
+}
 
 function isInterviewRoundCleared(
   interviews: JourneyInterview[],
@@ -191,13 +252,6 @@ function ErrorBox({ msg }: { msg: string }) {
   );
 }
 
-// ── Stage types ────────────────────────────────────────────────────────────
-
-interface Stage {
-  key: string;
-  label: string;
-  order: number;
-}
 
 interface User {
   id: string;
@@ -348,7 +402,7 @@ function ScheduleInterviewModal({
   onClose,
   onScheduled,
 }: ScheduleInterviewModalProps) {
-  const canSelectInterviewers = ["ADMIN", "HR", "HIRING_MANAGER"].includes(
+  const canSelectInterviewers = ["ADMIN", "HR", "MANAGER"].includes(
     meRole,
   );
   const [interviewerIds, setInterviewerIds] = useState<string[]>([]);
@@ -471,7 +525,7 @@ function ScheduleInterviewModal({
                 <MultiSelectGroup>
                   {(users ?? [])
                     .filter((u) =>
-                      ["INTERVIEWER", "HIRING_MANAGER"].includes(u.role),
+                      u.role === "MANAGER",
                     )
                     .map((u) => (
                       <MultiSelectItem
@@ -1223,6 +1277,110 @@ function CvStep({ journey, canManage, onRefresh }: CvStepProps) {
   );
 }
 
+// ── Assignment step ────────────────────────────────────────────────────────
+
+interface AssignmentStepProps {
+  journey: CandidateJourneyData;
+  stages: Stage[];
+  canManage: boolean;
+  onRefresh: () => void;
+}
+
+function AssignmentStep({
+  journey,
+  stages,
+  canManage,
+  onRefresh,
+}: AssignmentStepProps) {
+  const queryClient = useQueryClient();
+  const { application } = journey;
+  const hasScreening = application.matchScore != null;
+  const currentKey = journey.currentStage?.key;
+  const assignmentOrder = stageOrder(stages, STAGE_ASSIGNMENT);
+  const currentOrder = currentKey ? stageOrder(stages, currentKey) : -1;
+  const assignmentComplete =
+    currentOrder > assignmentOrder ||
+    isAtOrPastStage(currentKey, stages, STAGE_TECH_1);
+  const atAssignment = currentKey === STAGE_ASSIGNMENT;
+
+  const [advancing, setAdvancing] = useState(false);
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
+
+  const handleAdvance = async (toStageKey: string) => {
+    setAdvancing(true);
+    setAdvanceError(null);
+    try {
+      await apiSend(`/applications/${application.id}/stage`, "PUT", {
+        toStageKey,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["journey", application.id],
+      });
+      onRefresh();
+    } catch (e: unknown) {
+      setAdvanceError(
+        e instanceof Error ? e.message : "Failed to advance stage.",
+      );
+    } finally {
+      setAdvancing(false);
+    }
+  };
+
+  let status: "pending" | "current" | "done" = "pending";
+  if (assignmentComplete) status = "done";
+  else if (atAssignment || (hasScreening && !assignmentComplete))
+    status = hasScreening ? "current" : "pending";
+
+  const isTerminal =
+    application.status === "REJECTED" ||
+    application.status === "HIRED" ||
+    application.status === "WITHDRAWN";
+
+  return (
+    <Step status={status}>
+      <SectionTitle>Assignment</SectionTitle>
+      <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Send the take-home or skills assignment after AI screening. Move the
+          candidate forward once the assignment is reviewed.
+        </p>
+        {canManage && !isTerminal && hasScreening && (
+          <div className="space-y-2">
+            {advanceError && <ErrorBox msg={advanceError} />}
+            {!atAssignment && !assignmentComplete && (
+              <Button
+                size="sm"
+                variant="outline"
+                loading={advancing}
+                disabled={advancing}
+                onClick={() => handleAdvance(STAGE_ASSIGNMENT)}
+              >
+                Move to Assignment
+              </Button>
+            )}
+            {atAssignment && (
+              <Button
+                size="sm"
+                variant="outline"
+                loading={advancing}
+                disabled={advancing}
+                onClick={() => handleAdvance(STAGE_TECH_1)}
+              >
+                Mark assignment complete
+              </Button>
+            )}
+          </div>
+        )}
+        {!hasScreening && (
+          <p className="text-xs text-muted-foreground italic">
+            Run AI screening first.
+          </p>
+        )}
+      </div>
+    </Step>
+  );
+}
+
 // ── Interview step ─────────────────────────────────────────────────────────
 
 interface InterviewStepProps {
@@ -1481,9 +1639,7 @@ interface OfferStepProps {
 function OfferStep({ journey, isLast, canManage, onRefresh }: OfferStepProps) {
   const queryClient = useQueryClient();
   const { offer, application } = journey;
-  const canMakeOffer =
-    isInterviewRoundCleared(journey.interviews, "TECH_INTERVIEW") &&
-    isInterviewRoundCleared(journey.interviews, "HM_INTERVIEW");
+  const canMakeOffer = canMakeOfferFromInterviews(journey.interviews);
 
   const [showMake, setShowMake] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
@@ -1560,8 +1716,8 @@ function OfferStep({ journey, isLast, canManage, onRefresh }: OfferStepProps) {
           )}
           {canManage && !canMakeOffer && (
             <p className="text-xs text-muted-foreground">
-              Complete both interview rounds with positive feedback before
-              making an offer.
+              Complete technical interviews 1 &amp; 2 and cultural fit with
+              positive feedback before making an offer.
             </p>
           )}
         </div>
@@ -1774,7 +1930,9 @@ export function CandidateJourney({
   };
 
   const [showSchedule, setShowSchedule] = useState(false);
-  const [scheduledStageKey, setScheduledStageKey] = useState("TECH_INTERVIEW");
+  const [scheduledStageKey, setScheduledStageKey] = useState(STAGE_TECH_1);
+  const { data: stages } = useApiQuery<Stage[]>(["stages"], "/config/stages");
+  const sortedStages = [...(stages ?? [])].sort((a, b) => a.order - b.order);
 
   if (isLoading) {
     return (
@@ -1792,21 +1950,14 @@ export function CandidateJourney({
     );
   }
 
-  const sortedInterviews = [...journey.interviews].sort(
-    (a, b) =>
-      new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
-  );
-  const hasFirstInterview = sortedInterviews.length > 0;
-  const hasSecondInterview = sortedInterviews.some(
-    (interview) => interview.stageKey === "HM_INTERVIEW",
-  );
-  const canScheduleSecondInterview = isInterviewRoundCleared(
-    journey.interviews,
-    "TECH_INTERVIEW",
-  );
   const matchScore = journey.application.matchScore;
   const canScheduleInterview =
     canManage && journey.application.status === "ACTIVE" && matchScore != null;
+  const assignmentComplete = isAtOrPastStage(
+    journey.currentStage?.key,
+    sortedStages,
+    STAGE_TECH_1,
+  );
 
   return (
     <div className="pt-4 px-2">
@@ -1836,58 +1987,87 @@ export function CandidateJourney({
           onRefresh={handleRefresh}
         />
 
-        {canScheduleInterview && !hasFirstInterview && (
-          <Step status="pending">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setScheduledStageKey("TECH_INTERVIEW");
-                setShowSchedule(true);
-              }}
-            >
-              {matchScore >= 75
-                ? "+ Schedule 1st Interview"
-                : "+ Schedule 1st Interview (HR override)"}
-            </Button>
-          </Step>
-        )}
+        <AssignmentStep
+          journey={journey}
+          stages={sortedStages}
+          canManage={canManage}
+          onRefresh={handleRefresh}
+        />
 
-        {/* Steps 2+: Interviews */}
-        {sortedInterviews.map((interview, idx) => (
-          <InterviewStep
-            key={interview.id}
-            interview={interview}
-            applicationId={applicationId}
-            index={idx}
-            isLast={false}
-            canManage={canManage}
-            canInterview={canInterview}
-            onRefresh={handleRefresh}
-          />
-        ))}
+        {journey.interviews
+          .filter(
+            (interview) =>
+              interview.stageKey &&
+              !INTERVIEW_ROUND_CONFIG.some((round) => round.key === interview.stageKey),
+          )
+          .map((interview, idx) => (
+            <InterviewStep
+              key={interview.id}
+              interview={interview}
+              applicationId={applicationId}
+              index={idx}
+              isLast={false}
+              canManage={canManage}
+              canInterview={canInterview}
+              onRefresh={handleRefresh}
+            />
+          ))}
 
-        {canScheduleInterview && hasFirstInterview && !hasSecondInterview && (
-          <Step status="pending">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!canScheduleSecondInterview}
-              onClick={() => {
-                setScheduledStageKey("HM_INTERVIEW");
-                setShowSchedule(true);
-              }}
-            >
-              + Schedule 2nd Interview
-            </Button>
-            {!canScheduleSecondInterview && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Complete the first interview round with positive feedback
-                before scheduling the second interview.
-              </p>
-            )}
-          </Step>
-        )}
+        {INTERVIEW_ROUND_CONFIG.map((round) => {
+          const roundInterviews = journey.interviews
+            .filter((interview) => interview.stageKey === round.key)
+            .sort(
+              (a, b) =>
+                new Date(a.scheduledAt).getTime() -
+                new Date(b.scheduledAt).getTime(),
+            );
+          const hasScheduled = roundInterviews.length > 0;
+          const priorCleared = round.requiresPrior
+            ? isInterviewRoundCleared(journey.interviews, round.requiresPrior)
+            : assignmentComplete;
+
+          return (
+            <Fragment key={round.key}>
+              <Step status={hasScheduled ? "current" : "pending"}>
+                <SectionTitle>{round.title}</SectionTitle>
+              </Step>
+              {roundInterviews.map((interview, idx) => (
+                <InterviewStep
+                  key={interview.id}
+                  interview={interview}
+                  applicationId={applicationId}
+                  index={idx}
+                  isLast={false}
+                  canManage={canManage}
+                  canInterview={canInterview}
+                  onRefresh={handleRefresh}
+                />
+              ))}
+              {canScheduleInterview && !hasScheduled && (
+                <Step status="pending">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!priorCleared}
+                    onClick={() => {
+                      setScheduledStageKey(round.key);
+                      setShowSchedule(true);
+                    }}
+                  >
+                    {round.scheduleCta}
+                  </Button>
+                  {!priorCleared && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {round.requiresPrior
+                        ? "Complete the previous round with positive feedback first."
+                        : "Complete the assignment before scheduling technical interviews."}
+                    </p>
+                  )}
+                </Step>
+              )}
+            </Fragment>
+          );
+        })}
 
         {/* Offer step */}
         <OfferStep

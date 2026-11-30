@@ -18,7 +18,7 @@ interface AuthedRequest {
 
 @Controller('communications')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+@Roles('ADMIN', 'HR', 'MANAGER')
 export class CommunicationsController {
   constructor(
     private readonly svc: CommunicationsService,

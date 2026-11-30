@@ -51,7 +51,7 @@ describe('ApplicationsService.funnel', () => {
     expect(result.roleId).toBe('role1')
     expect(result.peopleAdded).toBe(0)
     expect(result.cvReviewed).toBe(0)
-    expect(result.selected).toBe(0)
+    expect(result.culturalFit).toBe(0)
   })
 
   it('returns correct funnel buckets for mixed applications', async () => {
@@ -62,8 +62,9 @@ describe('ApplicationsService.funnel', () => {
         ...makeApp(SELECTED_STAGE),
         matchScore: 82,
         interviews: [
-          { stageKey: 'TECH_INTERVIEW', status: 'COMPLETED', feedback: [{ recommendation: 'HIRE' }] },
-          { stageKey: 'HM_INTERVIEW', status: 'COMPLETED', feedback: [{ recommendation: 'STRONG_HIRE' }] },
+          { stageKey: 'TECH_INTERVIEW_1', status: 'COMPLETED', feedback: [{ recommendation: 'HIRE' }] },
+          { stageKey: 'TECH_INTERVIEW_2', status: 'COMPLETED', feedback: [{ recommendation: 'HIRE' }] },
+          { stageKey: 'CULTURAL_FIT', status: 'COMPLETED', feedback: [{ recommendation: 'STRONG_HIRE' }] },
         ],
         offer: { status: 'SENT' },
       },
@@ -80,7 +81,7 @@ describe('ApplicationsService.funnel', () => {
     expect(result.screened).toBe(3)
     expect(result.firstInterview).toBe(1)
     expect(result.secondInterview).toBe(1)
-    expect(result.selected).toBe(1)
+    expect(result.culturalFit).toBe(1)
     expect(result.offer).toBe(1)
     expect(result.rejected).toBe(1)
     expect(result.withdrawn).toBe(1)

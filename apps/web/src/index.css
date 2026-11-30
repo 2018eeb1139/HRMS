@@ -168,3 +168,19 @@
     @apply text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300;
   }
 }
+
+.org-chart-d3 svg {
+  display: block;
+}
+
+.org-chart-d3 path.link,
+.org-chart-d3 line.link {
+  fill: none;
+  stroke: #a1a1aa;
+  stroke-width: 1.5px;
+}
+
+.dark .org-chart-d3 path.link,
+.dark .org-chart-d3 line.link {
+  stroke: #52525b;
+}

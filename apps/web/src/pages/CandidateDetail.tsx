@@ -164,7 +164,7 @@ const DRAFT_KIND_ITEMS = [
   ...ALL_DRAFT_KINDS.map((k) => ({ value: k, label: k.replace(/_/g, " ") })),
 ];
 
-const CAN_LOG_COMM = new Set(["ADMIN", "HR", "HIRING_MANAGER"]);
+const CAN_LOG_COMM = new Set(["ADMIN", "HR", "MANAGER"]);
 
 function fmtCommDate(iso?: string): string {
   if (!iso) return "—";

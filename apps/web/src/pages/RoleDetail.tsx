@@ -115,7 +115,7 @@ const APP_STATUS_VARIANT: Record<string, BadgeVariant> = {
   ON_HOLD: "warning",
 };
 
-const CAN_MANAGE = new Set(["ADMIN", "HR", "HIRING_MANAGER"]);
+const CAN_MANAGE = new Set(["ADMIN", "HR", "MANAGER"]);
 
 const SOURCE_OPTIONS = [
   "HR_UPLOAD",
@@ -378,6 +378,18 @@ interface CampaignFunnelProps {
   roleId: string;
 }
 
+/** Shown above the funnel — matches the per-candidate journey on this role. */
+export const INTERVIEW_JOURNEY_STEPS = [
+  "CV received",
+  "AI screening",
+  "Assignment",
+  "Technical interview 1",
+  "Technical interview 2",
+  "Cultural fit",
+  "Offer",
+  "Joining",
+] as const;
+
 const FUNNEL_STEPS: Array<{
   key: keyof CampaignFunnel;
   label: string;
@@ -395,22 +407,27 @@ const FUNNEL_STEPS: Array<{
   },
   {
     key: "screened",
-    label: "Screened",
+    label: "AI Screened",
     accent: "bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-800",
   },
   {
+    key: "assignment",
+    label: "Assignment",
+    accent: "bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800",
+  },
+  {
     key: "firstInterview",
-    label: "1st Interview",
+    label: "Tech 1",
     accent: "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-800",
   },
   {
     key: "secondInterview",
-    label: "2nd Interview",
+    label: "Tech 2",
     accent: "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/40 dark:text-purple-300 dark:border-purple-800",
   },
   {
-    key: "selected",
-    label: "Selected",
+    key: "culturalFit",
+    label: "Cultural Fit",
     accent: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800",
   },
   {
@@ -424,6 +441,34 @@ const FUNNEL_STEPS: Array<{
     accent: "bg-green-100 text-green-700 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-800",
   },
 ];
+
+function InterviewJourneyOverview() {
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="text-sm font-semibold text-foreground">
+          Interview journey
+        </h2>
+      </CardHeader>
+      <CardContent>
+        <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {INTERVIEW_JOURNEY_STEPS.map((step, index) => (
+            <li key={step} className="flex items-center gap-1.5">
+              {index > 0 ? (
+                <span className="text-muted-foreground/60" aria-hidden>
+                  →
+                </span>
+              ) : null}
+              <span className="rounded-md border border-border bg-muted/50 px-2 py-1 font-medium text-foreground">
+                {step}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
 
 function CampaignFunnelSection({ roleId }: CampaignFunnelProps) {
   const {
@@ -1220,7 +1265,8 @@ export function RoleDetail() {
         </Card>
       </div>
 
-      {/* ── 2. Campaign Funnel ── */}
+      {/* ── 2. Interview journey + funnel ── */}
+      <InterviewJourneyOverview />
       <CampaignFunnelSection roleId={role.id} />
 
       {/* ── 3+4. People list (includes Add Person button) ── */}

@@ -68,7 +68,7 @@ interface AISummary {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const CAN_VIEW_TRACKING = new Set(['ADMIN', 'HR', 'HIRING_MANAGER'])
+const CAN_VIEW_TRACKING = new Set(['ADMIN', 'HR', 'MANAGER'])
 
 const RECOMMENDATION_VARIANT: Record<Recommendation, BadgeVariant> = {
   STRONG_HIRE: 'success',

@@ -27,6 +27,13 @@ type OfferStatus =
 
 type JoiningRisk = 'LOW' | 'MEDIUM' | 'HIGH'
 
+interface OnboardingProgress {
+  complete: boolean
+  completedCount: number
+  totalCount: number
+  percent: number
+}
+
 interface JoiningRow {
   offerId: string
   candidateName: string
@@ -36,6 +43,7 @@ interface JoiningRow {
   offerStatus: OfferStatus
   documentsPending: string[]
   joiningRisk?: JoiningRisk
+  onboarding?: OnboardingProgress | null
 }
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -116,6 +124,7 @@ export function Joining() {
                   <Th>Joining Date</Th>
                   <Th>Offer Status</Th>
                   <Th>Documents Pending</Th>
+                  <Th>Onboarding</Th>
                   <Th>Joining Risk</Th>
                 </Tr>
               </Thead>
@@ -142,6 +151,30 @@ export function Joining() {
                             </Badge>
                           ))}
                         </div>
+                      )}
+                    </Td>
+                    <Td className="min-w-[8rem]">
+                      {row.offerStatus === 'JOINED' && row.onboarding ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs text-muted-foreground">
+                            <span>{row.onboarding.percent}%</span>
+                            <span>
+                              {row.onboarding.completedCount}/{row.onboarding.totalCount}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full ${
+                                row.onboarding.complete
+                                  ? 'bg-green-600'
+                                  : 'bg-indigo-600'
+                              }`}
+                              style={{ width: `${row.onboarding.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </Td>
                     <Td>

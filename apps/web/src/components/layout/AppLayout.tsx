@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { PanelLeft, PanelLeftClose } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useApiQuery } from "../../api/hooks";
 import { Badge } from "../ui/Badge";
 import { visibleNavItems } from "./navConfig";
 import { ThemeToggle } from "./ThemeToggle";
+import { useSidebarCollapsed } from "./useSidebarCollapsed";
 
 interface Notification {
   id: string;
@@ -12,14 +14,12 @@ interface Notification {
 
 const ROLE_BADGE_VARIANT: Record<
   string,
-  "default" | "info" | "success" | "warning" | "purple"
+  "default" | "info" | "success" | "warning" | "purple" | "danger"
 > = {
-  ADMIN: "danger" as never,
+  ADMIN: "danger",
   HR: "info",
-  HIRING_MANAGER: "success",
-  PROJECT_MANAGER: "warning",
-  INTERVIEWER: "default",
-  LEADERSHIP: "purple",
+  MANAGER: "success",
+  EMPLOYEE: "default",
 };
 
 export function AppLayout() {
@@ -34,47 +34,105 @@ export function AppLayout() {
   const unreadCount = notifications?.length ?? 0;
 
   const navItems = visibleNavItems(role);
+  const { collapsed, toggleCollapsed } = useSidebarCollapsed(
+    "picode_sidebar_collapsed_staff",
+  );
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-56 shrink-0 bg-sidebar border-r border-sidebar-border flex flex-col">
-        <div className="px-4 py-5 border-b border-sidebar-border">
-          <span className="text-lg font-bold text-indigo-600 dark:text-indigo-400 tracking-tight">
-            Picode HR
-          </span>
+      <aside
+        className={`flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out ${
+          collapsed ? "w-16" : "w-56"
+        }`}
+      >
+        <div
+          className={`flex border-b border-sidebar-border py-4 ${
+            collapsed
+              ? "flex-col items-center gap-2 px-2"
+              : "items-center justify-between px-4"
+          }`}
+        >
+          {!collapsed && (
+            <span className="text-lg font-bold tracking-tight text-indigo-600 dark:text-indigo-400">
+              Picode HR
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? (
+              <PanelLeft className="size-5" />
+            ) : (
+              <PanelLeftClose className="size-5" />
+            )}
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              end={item.path === "/"}
-              className={({ isActive }) =>
-                [
-                  "flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                ].join(" ")
-              }
-            >
-              {item.label}
-              {item.path === "/notifications" && unreadCount > 0 && (
-                <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-            </NavLink>
-          ))}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
+          {navItems.map((item, index) => {
+            const Icon = item.icon;
+            const showSectionHeading =
+              !collapsed &&
+              (index === 0 || item.section !== navItems[index - 1].section);
+
+            return (
+              <div key={item.path}>
+                {showSectionHeading && (
+                  <h2 className="px-3 pb-2 pt-4 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground first:pt-1">
+                    {item.section}
+                  </h2>
+                )}
+                <NavLink
+                  to={item.path}
+                  end={item.path === "/"}
+                  title={collapsed ? item.label : undefined}
+                  className={({ isActive }) =>
+                    [
+                      "relative flex items-center gap-2.5 rounded-md py-2 text-sm font-medium transition-colors",
+                      collapsed ? "justify-center px-2" : "px-3",
+                      isActive
+                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+                        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                    ].join(" ")
+                  }
+                >
+                  <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  {item.path === "/notifications" && unreadCount > 0 && (
+                    <span
+                      className={
+                        collapsed
+                          ? "absolute right-1 top-1 size-2 rounded-full bg-red-500"
+                          : "ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-xs leading-none text-white"
+                      }
+                    >
+                      {collapsed ? (
+                        <span className="sr-only">{unreadCount} unread</span>
+                      ) : unreadCount > 99 ? (
+                        "99+"
+                      ) : (
+                        unreadCount
+                      )}
+                    </span>
+                  )}
+                </NavLink>
+              </div>
+            );
+          })}
         </nav>
       </aside>
 
       {/* Main area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="h-14 shrink-0 bg-card border-b border-border flex items-center justify-between px-6">
-          <div />
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-6">
+          <span className="text-sm text-muted-foreground hidden sm:block">
+            Staff console
+          </span>
           <div className="flex items-center gap-4">
             <ThemeToggle />
 

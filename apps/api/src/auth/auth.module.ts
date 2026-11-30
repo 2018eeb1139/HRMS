@@ -3,6 +3,8 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 import { AuthService } from './auth.service'
 import { AuthController } from './auth.controller'
+import { GmailOtpMailerService } from './gmail-otp-mailer.service'
+import { PasswordResetService } from './password-reset.service'
 import { GoogleStrategy } from './google.strategy'
 import { JwtStrategy } from './jwt.strategy'
 
@@ -18,6 +20,12 @@ import { JwtStrategy } from './jwt.strategy'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, GoogleStrategy, JwtStrategy],
+  providers: [
+    AuthService,
+    GmailOtpMailerService,
+    PasswordResetService,
+    GoogleStrategy,
+    JwtStrategy,
+  ],
 })
 export class AuthModule {}

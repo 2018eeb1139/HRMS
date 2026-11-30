@@ -48,7 +48,7 @@ export class ApplicationsController {
 
   // Declare literal routes before the :id wildcard so they are not swallowed by it
   @Get('funnel/:roleId')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'PROJECT_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async funnel(@Param('roleId') roleId: string) {
     return ok(await this.svc.funnel(roleId))
   }
@@ -59,19 +59,19 @@ export class ApplicationsController {
   }
 
   @Get(':id/journey')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'LEADERSHIP', 'INTERVIEWER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async journey(@Param('id') id: string) {
     return ok(await this.svc.journey(id))
   }
 
   @Post()
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async create(@Body() body: unknown) {
     return ok(await this.svc.create(createApplicationSchema.parse(body)))
   }
 
   @Put(':id/stage')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async moveStage(@Param('id') id: string, @Body() body: unknown) {
     const { toStageKey, byUserId } = moveStageSchema.parse(body)
     return ok(await this.svc.moveStage(id, toStageKey, byUserId))
@@ -85,7 +85,7 @@ export class ApplicationsController {
   }
 
   @Post(':id/reject')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async reject(@Param('id') id: string, @Body() body: unknown) {
     const { reason, byUserId } = rejectApplicationSchema.parse(body)
     return ok(await this.svc.reject(id, reason, byUserId))

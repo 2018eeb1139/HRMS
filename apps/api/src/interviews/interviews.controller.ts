@@ -35,13 +35,13 @@ export class InterviewsController {
   constructor(private svc: InterviewsService) {}
 
   @Post()
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async schedule(@Body() body: unknown) {
     return ok(await this.svc.schedule(scheduleInterviewSchema.parse(body)))
   }
 
   @Post('suggest-slots')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async suggestSlots(@Body() body: unknown) {
     return ok(await this.svc.suggestSlots(suggestSlotsSchema.parse(body)))
   }
@@ -55,9 +55,9 @@ export class InterviewsController {
   ) {
     const user = req.user as AuthUser
 
-    // §11/§15: INTERVIEWER role sees only their own assigned interviews
+    // §11/§15: MANAGER role sees only their own assigned interviews
     const resolvedInterviewerId =
-      user.role === 'INTERVIEWER' ? user.id : interviewerId
+      user.role === 'MANAGER' ? user.id : interviewerId
 
     return ok(
       await this.svc.list({
@@ -74,19 +74,19 @@ export class InterviewsController {
   }
 
   @Put(':id/reschedule')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async reschedule(@Param('id') id: string, @Body() body: unknown) {
     return ok(await this.svc.reschedule(id, rescheduleSchema.parse(body)))
   }
 
   @Post(':id/cancel')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async cancel(@Param('id') id: string) {
     return ok(await this.svc.cancel(id))
   }
 
   @Put(':id/status')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'INTERVIEWER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async setStatus(@Param('id') id: string, @Body() body: unknown) {
     const { status } = setInterviewStatusSchema.parse(body)
     return ok(await this.svc.setStatus(id, status))

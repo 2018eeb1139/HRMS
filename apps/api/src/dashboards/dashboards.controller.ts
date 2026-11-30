@@ -12,7 +12,7 @@ export class DashboardsController {
 
   /** Executive dashboard — headcount overview, high-priority/risk roles, offers, joiners */
   @Get('executive')
-  @Roles('ADMIN', 'HR', 'LEADERSHIP', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async executive() {
     return ok(await this.svc.executive())
   }
@@ -26,21 +26,21 @@ export class DashboardsController {
 
   /** Per-project staffing summary */
   @Get('project-staffing')
-  @Roles('ADMIN', 'HR', 'PROJECT_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async projectStaffing() {
     return ok(await this.svc.projectStaffing())
   }
 
   /** Joining tracker — upcoming joiners with offer/doc/risk status */
   @Get('joining')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'PROJECT_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async joiningTracker() {
     return ok(await this.svc.joiningTracker())
   }
 
   /** Gap analysis — six gap types computed on demand */
   @Get('gaps')
-  @Roles('ADMIN', 'HR', 'LEADERSHIP', 'PROJECT_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async gapAnalysis() {
     return ok(await this.svc.gapAnalysis())
   }

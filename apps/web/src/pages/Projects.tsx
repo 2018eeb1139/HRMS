@@ -87,7 +87,7 @@ const PROJECT_STATUS_ITEMS = [
   ...PROJECT_STATUS_OPTIONS.map((s) => ({ value: s, label: s.replace('_', ' ') })),
 ]
 
-const CAN_CREATE = new Set(['ADMIN', 'HR', 'PROJECT_MANAGER'])
+const CAN_CREATE = new Set(['ADMIN', 'HR', 'MANAGER'])
 
 const EMPTY_FORM: NewProjectForm = {
   name: '',

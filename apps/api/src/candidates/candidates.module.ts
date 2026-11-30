@@ -6,5 +6,6 @@ import { CandidatesController } from './candidates.controller'
 @Module({
   providers: [CandidatesService, CvService],
   controllers: [CandidatesController],
+  exports: [CandidatesService, CvService],
 })
 export class CandidatesModule {}

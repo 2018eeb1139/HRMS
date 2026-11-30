@@ -6,7 +6,7 @@ import { ApplicationsService } from './applications.service'
 
 const CV_RECEIVED_STAGE = { id: 'stage-cv', key: 'CV_RECEIVED', label: 'CV Received', order: 0, isTerminal: false }
 
-const makeInterviewer = (id: string, name: string) => ({ id, name, email: `${id}@example.com`, role: 'INTERVIEWER' })
+const makeInterviewer = (id: string, name: string) => ({ id, name, email: `${id}@example.com`, role: 'MANAGER' })
 
 const makeFeedback = (interviewId: string, interviewerId: string) => ({
   id: `fb-${interviewId}-${interviewerId}`,

@@ -29,22 +29,35 @@ const makeRecord = (overrides = {}) => ({
 })
 
 const makePrisma = () => ({
-  offer: { findUnique: vi.fn() },
-  user: { findUnique: vi.fn() },
+  offer: { findUnique: vi.fn(), findFirst: vi.fn() },
+  employee: { findUnique: vi.fn() },
+  user: { findUnique: vi.fn(), findMany: vi.fn() },
   offboarding: {
     create: vi.fn(),
     findUnique: vi.fn(),
+    findMany: vi.fn(),
     update: vi.fn(),
+    count: vi.fn(),
   },
+})
+
+const makeNotifications = () => ({
+  createMany: vi.fn().mockResolvedValue(1),
 })
 
 describe('OffboardingService', () => {
   const makePdf = () => ({ render: vi.fn().mockResolvedValue(Buffer.from('%PDF-')) })
+  const svc = (prisma: ReturnType<typeof makePrisma>, pdf = makePdf()) =>
+    new OffboardingService(
+      prisma as never,
+      pdf as never,
+      makeNotifications() as never,
+    )
 
   it('only starts offboarding for a joined offer', async () => {
     const prisma = makePrisma()
     prisma.offer.findUnique.mockResolvedValue({ id: 'offer1', status: 'ACCEPTED' })
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(
       service.create('offer1', {
@@ -58,7 +71,7 @@ describe('OffboardingService', () => {
   it('returns not found when the offer does not exist', async () => {
     const prisma = makePrisma()
     prisma.offer.findUnique.mockResolvedValue(null)
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(
       service.create('missing', {
@@ -76,7 +89,7 @@ describe('OffboardingService', () => {
       assetsIssued: true,
       assetsReturned: false,
     }))
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(service.startSettlement('offer1', 'hr1')).rejects.toThrow(
       'Complete KT, manager approval, and any required asset return',
@@ -97,7 +110,7 @@ describe('OffboardingService', () => {
     prisma.offboarding.update.mockImplementation(async ({ data }) =>
       makeRecord({ ...data, settlementStartedAt: data.settlementStartedAt }),
     )
-    const service = new OffboardingService(prisma as never, pdf as never)
+    const service = svc(prisma, pdf)
 
     const result = await service.startSettlement('offer1', 'hr1')
 
@@ -112,7 +125,7 @@ describe('OffboardingService', () => {
     }))
     expect(prisma.offboarding.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { offerId: 'offer1' },
+        where: { id: 'exit1' },
         data: {
           settlementStartedAt: expect.any(Date),
           settlementStatus: 'IN_PROGRESS',
@@ -129,12 +142,12 @@ describe('OffboardingService', () => {
     prisma.offboarding.update.mockResolvedValue(
       makeRecord({ settlementStatus: 'COMPLETED' }),
     )
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await service.completeSettlement('offer1')
 
     expect(prisma.offboarding.update).toHaveBeenCalledWith({
-      where: { offerId: 'offer1' },
+      where: { id: 'exit1' },
       data: { settlementStatus: 'COMPLETED' },
     })
   })
@@ -142,7 +155,7 @@ describe('OffboardingService', () => {
   it('does not complete a settlement that has not started', async () => {
     const prisma = makePrisma()
     prisma.offboarding.findUnique.mockResolvedValue(makeRecord())
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(service.completeSettlement('offer1')).rejects.toThrow(
       'F&F settlement must be in progress before it can be completed',
@@ -155,7 +168,7 @@ describe('OffboardingService', () => {
     prisma.offboarding.findUnique.mockResolvedValue(
       makeRecord({ settlementStatus: 'COMPLETED' }),
     )
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(service.startSettlement('offer1', 'hr1')).rejects.toThrow(
       'F&F settlement has already been completed',
@@ -171,10 +184,72 @@ describe('OffboardingService', () => {
     }))
     prisma.user.findUnique.mockResolvedValue({ id: 'hr1', name: 'HR Person', role: 'HR' })
     const pdf = { render: vi.fn().mockRejectedValue(new Error('PDF generation failed')) }
-    const service = new OffboardingService(prisma as never, pdf as never)
+    const service = svc(prisma, pdf)
 
     await expect(service.startSettlement('offer1', 'hr1')).rejects.toThrow('PDF generation failed')
     expect(prisma.offboarding.update).not.toHaveBeenCalled()
+  })
+
+  it('notifies the manager and HR when an employee submits resignation', async () => {
+    const prisma = makePrisma()
+    const notifications = makeNotifications()
+    const service = new OffboardingService(
+      prisma as never,
+      makePdf() as never,
+      notifications as never,
+    )
+    prisma.employee.findUnique.mockImplementation(
+      (args: { where: { userId?: string; id?: string } }) => {
+        if (args.where.userId) {
+          return {
+            id: 'emp-1',
+            email: 'evan@example.com',
+            managerId: 'mgr-emp',
+            name: 'Evan',
+          }
+        }
+        if (args.where.id === 'mgr-emp') {
+          return { userId: 'mgr-user' }
+        }
+        return null
+      },
+    )
+    prisma.offboarding.findUnique.mockImplementation(
+      (args: { where: { employeeId?: string; id?: string } }) => {
+        if (args.where.employeeId === 'emp-1') return null
+        if (args.where.id === 'off-1') {
+          return { lastWorkingDate: new Date('2026-12-15') }
+        }
+        return null
+      },
+    )
+    prisma.offer.findFirst.mockResolvedValue(null)
+    prisma.offboarding.create.mockResolvedValue({
+      id: 'off-1',
+      employeeId: 'emp-1',
+      offerId: null,
+      lastWorkingDate: new Date('2026-12-15'),
+    })
+    prisma.user.findMany.mockResolvedValue([{ id: 'hr-user' }])
+
+    await service.submitEmployeeResignation('user-1', {
+      lastWorkingDate: '2026-12-15',
+      assetsIssued: false,
+      reason: 'Relocation',
+    })
+
+    expect(notifications.createMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'EMPLOYEE_RESIGNATION_SUBMITTED',
+          userId: 'mgr-user',
+        }),
+        expect.objectContaining({
+          type: 'EMPLOYEE_RESIGNATION_SUBMITTED',
+          userId: 'hr-user',
+        }),
+      ]),
+    )
   })
 
   it('does not allow checkpoints to change after F&F has started', async () => {
@@ -182,7 +257,7 @@ describe('OffboardingService', () => {
     prisma.offboarding.findUnique.mockResolvedValue(
       makeRecord({ settlementStartedAt: new Date() }),
     )
-    const service = new OffboardingService(prisma as never, makePdf() as never)
+    const service = svc(prisma)
 
     await expect(
       service.update('offer1', { knowledgeTransferCompleted: true }),

@@ -81,7 +81,7 @@ interface User {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const CAN_SCHEDULE = new Set(["ADMIN", "HR", "HIRING_MANAGER"]);
+const CAN_SCHEDULE = new Set(["ADMIN", "HR", "MANAGER"]);
 
 const STATUS_VARIANT: Record<InterviewStatus, BadgeVariant> = {
   SCHEDULED: "info",
@@ -154,7 +154,7 @@ function ScheduleModal({
   const [suggestingSlots, setSuggestingSlots] = useState(false);
   const [suggestedSlots, setSuggestedSlots] = useState<string[]>([]);
 
-  const canSelectInterviewers = ["ADMIN", "HR", "HIRING_MANAGER"].includes(
+  const canSelectInterviewers = ["ADMIN", "HR", "MANAGER"].includes(
     meRole,
   );
 
@@ -326,9 +326,9 @@ function ScheduleModal({
                   {(users ?? [])
                     .filter((u) =>
                       [
-                        "INTERVIEWER",
-                        "HIRING_MANAGER",
-                        "PROJECT_MANAGER",
+                        "MANAGER",
+                        "MANAGER",
+                        "MANAGER",
                       ].includes(u.role),
                     )
                     .map((u) => (

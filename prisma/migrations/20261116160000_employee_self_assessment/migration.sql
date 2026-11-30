@@ -1,0 +1,1 @@
+ALTER TABLE "employees" ADD COLUMN "selfAssessment" JSONB NOT NULL DEFAULT '{}';

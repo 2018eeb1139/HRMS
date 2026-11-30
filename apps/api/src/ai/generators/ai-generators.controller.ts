@@ -25,28 +25,28 @@ export class AiGeneratorsController {
   ) {}
 
   @Post('role-builder')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async buildRole(@Body() body: unknown) {
     const input = roleBuilderInputSchema.parse(body)
     return ok(await this.roleBuilder.build(input))
   }
 
   @Post('interview-guide')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'INTERVIEWER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async generateInterviewGuide(@Body() body: unknown) {
     const input = interviewGuideInputSchema.parse(body)
     return ok(await this.interviewGuide.generate(input))
   }
 
   @Post('feedback-summary')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async summarizeFeedback(@Body() body: unknown) {
     const input = feedbackSummaryInputSchema.parse(body)
     return ok(await this.feedbackSummarizer.summarize(input))
   }
 
   @Post('risk-report')
-  @Roles('ADMIN', 'HR', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async detectRisk(@Body() body: unknown) {
     const input = riskReportInputSchema.parse(body)
     return ok(await this.riskDetector.detect(input))

@@ -24,6 +24,19 @@ export async function apiGet<T>(path: string): Promise<T> {
   return body.data;
 }
 
+async function parseApiResponse<T>(res: Response): Promise<T> {
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error("Unexpected redirect from API — is the server running the latest build?");
+  }
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as ApiResponse<T>;
+  if (!body.success) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return body.data;
+}
+
 export async function apiSend<T>(
   path: string,
   method: "POST" | "PUT",
@@ -31,18 +44,14 @@ export async function apiSend<T>(
 ): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
+    redirect: "manual",
     headers: {
       "Content-Type": "application/json",
       ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
     },
     body: JSON.stringify(payload),
   });
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json"))
-    throw new Error(`HTTP ${res.status}`);
-  const body = (await res.json()) as ApiResponse<T>;
-  if (!body.success) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body.data;
+  return parseApiResponse<T>(res);
 }
 
 export async function apiDelete(path: string): Promise<void> {
@@ -70,6 +79,31 @@ export async function apiUpload<T>(path: string, file: File): Promise<T> {
   if (!contentType.includes("application/json"))
     throw new Error(`HTTP ${res.status}`);
   const body = await res.json();
+  if (!body.success) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return body.data;
+}
+
+/** Multipart POST with text fields and one file (e.g. employee referral). */
+export async function apiMultipartPost<T>(
+  path: string,
+  fields: Record<string, string>,
+  file: File,
+  fileFieldName = "file",
+): Promise<T> {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    form.append(key, value);
+  }
+  form.append(fileFieldName, file);
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+    body: form,
+  });
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json"))
+    throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as ApiResponse<T>;
   if (!body.success) throw new Error(body.error ?? `HTTP ${res.status}`);
   return body.data;
 }

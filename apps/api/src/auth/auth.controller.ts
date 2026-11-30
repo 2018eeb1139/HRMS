@@ -2,19 +2,35 @@ import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common
 import { AuthGuard } from '@nestjs/passport'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
-import { AuthService, AuthedUser } from './auth.service'
+import { AuthService } from './auth.service'
 import { JwtAuthGuard } from './jwt-auth.guard'
-import { ok } from '@picode-hr/shared'
+import {
+  changePasswordSchema,
+  forgotPasswordCompleteSchema,
+  forgotPasswordRequestSchema,
+  forgotPasswordVerifySchema,
+  ok,
+} from '@picode-hr/shared'
+import type { AuthedUser } from './auth.service'
+import { PasswordResetService } from './password-reset.service'
 
 const DevLoginSchema = z.object({ email: z.string().email() })
 
+const PasswordLoginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+})
+
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(
+    private auth: AuthService,
+    private passwordReset: PasswordResetService,
+  ) {}
 
   @Get('google')
   @UseGuards(AuthGuard('google'))
-  login() {
+  googleLogin() {
     /* passport redirects to Google */
   }
 
@@ -30,6 +46,52 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   me(@Req() req: Request) {
     return ok(req.user)
+  }
+
+  @Post('login')
+  async passwordLogin(@Body() body: unknown) {
+    const { email, password } = PasswordLoginSchema.parse(body)
+    return ok({ token: await this.auth.loginWithPassword(email, password) })
+  }
+
+  @Post('forgot-password/request')
+  async forgotPasswordRequest(@Body() body: unknown) {
+    return ok(
+      await this.passwordReset.requestCode(
+        forgotPasswordRequestSchema.parse(body),
+      ),
+    )
+  }
+
+  @Post('forgot-password/verify')
+  async forgotPasswordVerify(@Body() body: unknown) {
+    return ok(
+      await this.passwordReset.verifyCode(
+        forgotPasswordVerifySchema.parse(body),
+      ),
+    )
+  }
+
+  @Post('forgot-password/complete')
+  async forgotPasswordComplete(@Body() body: unknown) {
+    return ok(
+      await this.passwordReset.completeReset(
+        forgotPasswordCompleteSchema.parse(body),
+      ),
+    )
+  }
+
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  async changePassword(@Req() req: Request, @Body() body: unknown) {
+    const user = req.user as AuthedUser
+    const input = changePasswordSchema.parse(body)
+    await this.auth.changePassword(
+      user.id,
+      input.currentPassword,
+      input.newPassword,
+    )
+    return ok({ changed: true })
   }
 
   // Unguarded — returns [] when DEV_LOGIN_ENABLED is not 'true' (safe in production).

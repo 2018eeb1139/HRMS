@@ -8,6 +8,8 @@ import type { CreateOffer, UpdateOffer, OfferStatus } from '@picode-hr/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { RolesService } from '../roles/roles.service'
 import { OfferLetterPdfService } from './offer-letter-pdf.service'
+import { EmployeeOnboardingService } from '../employees/employee-onboarding.service'
+import { EmployeeHandoffService } from './employee-handoff.service'
 
 // ── Headcount counting helper ─────────────────────────────────────────────────
 
@@ -33,6 +35,8 @@ export class OffersService {
     private prisma: PrismaService,
     private rolesService: RolesService,
     private offerLetterPdfService: OfferLetterPdfService,
+    private employeeHandoff: EmployeeHandoffService,
+    private employeeOnboarding: EmployeeOnboardingService,
   ) {}
 
   async create(input: CreateOffer) {
@@ -170,7 +174,16 @@ export class OffersService {
     // was && now → no change (already counting, still counting)
     // !was && !now → no change (never counted)
 
-    return this.prisma.offer.update({ where: { id }, data: { status: newStatus } })
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.offer.update({
+        where: { id },
+        data: { status: newStatus },
+      });
+      if (newStatus === 'JOINED' && oldStatus !== 'JOINED') {
+        await this.employeeHandoff.createFromJoinedOffer(id, tx)
+      }
+      return updated
+    })
   }
 
   async joiningTracker() {
@@ -198,16 +211,37 @@ export class OffersService {
       },
     })
 
-    return offers.map((offer) => ({
-      offerId: offer.id,
-      candidateName: offer.application.candidate.name,
-      roleTitle: offer.application.role.title,
-      projectName: offer.application.role.project?.name ?? null,
-      joiningDate: offer.confirmedJoiningDate ?? offer.expectedJoiningDate,
-      offerStatus: offer.status,
-      documentsPending: offer.documentsPending,
-      joiningRisk: offer.joiningRisk,
-    }))
+    const emails = offers
+      .map((offer) => offer.application.candidate.email)
+      .filter((email): email is string => Boolean(email?.trim()))
+    const progressByEmail =
+      await this.employeeOnboarding.getProgressByEmails(emails)
+
+    return offers.map((offer) => {
+      const email = offer.application.candidate.email?.trim().toLowerCase() ?? ''
+      const onboarding =
+        offer.status === 'JOINED' && email
+          ? progressByEmail.get(email) ?? {
+              complete: false,
+              completedCount: 0,
+              totalCount: 3,
+              percent: 0,
+              tasks: [],
+            }
+          : null
+
+      return {
+        offerId: offer.id,
+        candidateName: offer.application.candidate.name,
+        roleTitle: offer.application.role.title,
+        projectName: offer.application.role.project?.name ?? null,
+        joiningDate: offer.confirmedJoiningDate ?? offer.expectedJoiningDate,
+        offerStatus: offer.status,
+        documentsPending: offer.documentsPending,
+        joiningRisk: offer.joiningRisk,
+        onboarding,
+      }
+    })
   }
 
   list(filters: { status?: OfferStatus; skip?: number; take?: number }) {

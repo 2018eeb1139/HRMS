@@ -31,7 +31,7 @@ export class FeedbackController {
    * interviewerId is taken from the authenticated JWT user, not the request body.
    */
   @Post()
-  @Roles('INTERVIEWER', 'HIRING_MANAGER', 'HR', 'ADMIN')
+  @Roles('MANAGER', 'HR', 'ADMIN')
   async submit(@Body() body: unknown, @Req() req: Request) {
     const user = req.user as AuthUser
     const input = submitFeedbackSchema.parse(body)
@@ -46,7 +46,7 @@ export class FeedbackController {
 
   /** List all feedback across all interviews for an application. */
   @Get('application/:applicationId')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async listForApplication(@Param('applicationId') applicationId: string) {
     return ok(await this.svc.listForApplication(applicationId))
   }
@@ -56,14 +56,14 @@ export class FeedbackController {
    * Optional ?roleId= scopes the report to one role's applications.
    */
   @Get('tracking')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async tracking(@Query('roleId') roleId?: string) {
     return ok(await this.svc.tracking(roleId))
   }
 
   /** AI cross-interviewer summary for all feedback on an application. */
   @Get('application/:applicationId/summary')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async aiSummary(@Param('applicationId') applicationId: string) {
     return ok(await this.svc.aiSummary(applicationId))
   }

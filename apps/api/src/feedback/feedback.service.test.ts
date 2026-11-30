@@ -5,7 +5,7 @@ import { FeedbackService } from './feedback.service'
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 const INTERVIEW_ID = 'interview-1'
-const INTERVIEWER_ID = 'user-1'
+const MANAGER_ID = 'user-1'
 const APP_ID = 'app-1'
 
 const makeInterview = (overrides: Record<string, unknown> = {}) => ({
@@ -13,14 +13,14 @@ const makeInterview = (overrides: Record<string, unknown> = {}) => ({
   applicationId: APP_ID,
   status: 'COMPLETED',
   scheduledAt: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2h ago
-  interviewerIds: [INTERVIEWER_ID],
+  interviewerIds: [MANAGER_ID],
   ...overrides,
 })
 
 const makeFeedback = (overrides: Record<string, unknown> = {}) => ({
   id: 'fb-1',
   interviewId: INTERVIEW_ID,
-  interviewerId: INTERVIEWER_ID,
+  interviewerId: MANAGER_ID,
   templateId: null,
   scores: { coding: 4, communication: 3 },
   strengths: 'Good problem solving',
@@ -76,7 +76,7 @@ describe('FeedbackService.submit', () => {
     await expect(
       svc.submit(
         { interviewId: 'missing', scores: {}, recommendation: 'HIRE' },
-        INTERVIEWER_ID,
+        MANAGER_ID,
       ),
     ).rejects.toThrow(NotFoundException)
   })
@@ -87,7 +87,7 @@ describe('FeedbackService.submit', () => {
     await expect(
       svc.submit(
         { interviewId: INTERVIEW_ID, scores: { coding: 5 }, recommendation: 'STRONG_HIRE' },
-        INTERVIEWER_ID,
+        MANAGER_ID,
       ),
     ).rejects.toThrow(ConflictException)
   })
@@ -99,12 +99,12 @@ describe('FeedbackService.submit', () => {
       recommendation: 'STRONG_HIRE' as const,
       strengths: 'Excellent',
     }
-    await svc.submit(input, INTERVIEWER_ID)
+    await svc.submit(input, MANAGER_ID)
 
     expect(prisma.feedback.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         interviewId: INTERVIEW_ID,
-        interviewerId: INTERVIEWER_ID,
+        interviewerId: MANAGER_ID,
         recommendation: 'STRONG_HIRE',
         strengths: 'Excellent',
       }),
@@ -115,7 +115,7 @@ describe('FeedbackService.submit', () => {
     const dbErr = new Error('DB connection error')
     prisma.feedback.create.mockRejectedValue(dbErr)
     await expect(
-      svc.submit({ interviewId: INTERVIEW_ID, scores: {}, recommendation: 'HOLD' }, INTERVIEWER_ID),
+      svc.submit({ interviewId: INTERVIEW_ID, scores: {}, recommendation: 'HOLD' }, MANAGER_ID),
     ).rejects.toThrow('DB connection error')
   })
 })

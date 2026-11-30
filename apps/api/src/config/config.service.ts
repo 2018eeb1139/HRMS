@@ -1,6 +1,30 @@
-import { Injectable } from '@nestjs/common'
-import type { CreateDepartment, CreateSkill, CreateSeniority, UpdateOrgSetting, CreateStage, UpdateStage, CreateTemplate, UpdateTemplate } from '@picode-hr/shared'
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import type {
+  CreateDepartment,
+  CreateHoliday,
+  CreateSkill,
+  CreateSeniority,
+  CreateStage,
+  CreateTemplate,
+  UpdateHoliday,
+  UpdateOrgSetting,
+  UpdateStage,
+  UpdateTemplate,
+} from '@picode-hr/shared'
 import { PrismaService } from '../prisma/prisma.service'
+
+function weekdayFromDateString(date: string): string {
+  const value = new Date(`${date}T00:00:00.000Z`)
+  return value.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
+}
+
+function toDateOnly(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`)
+}
 
 @Injectable()
 export class ConfigService {
@@ -8,6 +32,57 @@ export class ConfigService {
 
   listDepartments() { return this.prisma.department.findMany({ orderBy: { name: 'asc' } }) }
   createDepartment(input: CreateDepartment) { return this.prisma.department.create({ data: input }) }
+
+  listHolidays() { return this.prisma.holiday.findMany({ orderBy: { date: 'asc' } }) }
+
+  async createHoliday(input: CreateHoliday) {
+    const day = input.day?.trim() || weekdayFromDateString(input.date)
+    try {
+      return await this.prisma.holiday.create({
+        data: {
+          date: toDateOnly(input.date),
+          holiday: input.holiday.trim(),
+          type: input.type,
+          day,
+        },
+      })
+    } catch (error: unknown) {
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new ConflictException('A holiday already exists on this date with the same name')
+      }
+      throw error
+    }
+  }
+
+  async updateHoliday(id: string, input: UpdateHoliday) {
+    const existing = await this.prisma.holiday.findUnique({ where: { id } })
+    if (!existing) throw new NotFoundException('Holiday not found')
+
+    const dateStr =
+      input.date ??
+      existing.date.toISOString().slice(0, 10)
+    const day =
+      input.day?.trim() ||
+      (input.date ? weekdayFromDateString(input.date) : undefined) ||
+      existing.day
+
+    try {
+      return await this.prisma.holiday.update({
+        where: { id },
+        data: {
+          ...(input.date !== undefined ? { date: toDateOnly(input.date) } : {}),
+          ...(input.holiday !== undefined ? { holiday: input.holiday.trim() } : {}),
+          ...(input.type !== undefined ? { type: input.type } : {}),
+          day,
+        },
+      })
+    } catch (error: unknown) {
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new ConflictException('A holiday already exists on this date with the same name')
+      }
+      throw error
+    }
+  }
 
   listSkills() { return this.prisma.skill.findMany({ orderBy: { name: 'asc' } }) }
   createSkill(input: CreateSkill) { return this.prisma.skill.create({ data: input }) }

@@ -41,25 +41,34 @@ const makeOffer = (overrides = {}) => ({
   ...overrides,
 })
 
-const makePrisma = (overrides: Record<string, unknown> = {}) => ({
-  application: {
-    findUnique: vi.fn(),
-  },
-  offer: {
-    create: vi.fn(),
-    findUnique: vi.fn(),
-    findMany: vi.fn().mockResolvedValue([]),
-    update: vi.fn(),
-  },
-  orgSetting: {
-    findUnique: vi.fn().mockResolvedValue({ id: 'singleton', headcountCountsOn: 'OFFER_ACCEPTED' }),
-  },
-  roleReq: {
-    findUnique: vi.fn(),
-    update: vi.fn(),
-  },
-  ...overrides,
-})
+const makePrisma = (overrides: Record<string, unknown> = {}) => {
+  const prisma = {
+    application: {
+      findUnique: vi.fn(),
+    },
+    offer: {
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockImplementation((args: { data: { status: string } }) =>
+        Promise.resolve(makeOffer({ status: args.data.status as never })),
+      ),
+    },
+    orgSetting: {
+      findUnique: vi.fn().mockResolvedValue({ id: 'singleton', headcountCountsOn: 'OFFER_ACCEPTED' }),
+    },
+    roleReq: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    $transaction: vi.fn(),
+    ...overrides,
+  }
+  prisma.$transaction = vi.fn(async (callback: (tx: typeof prisma) => unknown) =>
+    callback(prisma),
+  )
+  return prisma
+}
 
 const makeRolesService = () => ({
   incrementFilled: vi.fn().mockResolvedValue({}),
@@ -70,16 +79,35 @@ const makeOfferLetterPdfService = () => ({
   render: vi.fn().mockResolvedValue(Buffer.from('%PDF-')),
 })
 
+const makeEmployeeHandoff = () => ({
+  createFromJoinedOffer: vi.fn().mockResolvedValue({ id: 'emp-1' }),
+})
+
+const makeEmployeeOnboarding = () => ({
+  getProgressByEmails: vi.fn().mockResolvedValue(new Map()),
+})
+
 const makeService = (prismaOverrides = {}, rolesOverrides = {}) => {
   const prisma = makePrisma(prismaOverrides)
   const rolesService = { ...makeRolesService(), ...rolesOverrides }
   const offerLetterPdfService = makeOfferLetterPdfService()
+  const employeeHandoff = makeEmployeeHandoff()
+  const employeeOnboarding = makeEmployeeOnboarding()
   const svc = new OffersService(
     prisma as never,
     rolesService as never,
     offerLetterPdfService as never,
+    employeeHandoff as never,
+    employeeOnboarding as never,
   )
-  return { svc, prisma, rolesService, offerLetterPdfService }
+  return {
+    svc,
+    prisma,
+    rolesService,
+    offerLetterPdfService,
+    employeeHandoff,
+    employeeOnboarding,
+  }
 }
 
 const validCreateInput = {
@@ -188,13 +216,13 @@ describe('OffersService.generateOfferLetter', () => {
 
 describe('OffersService.setStatus (mode=OFFER_ACCEPTED)', () => {
   const setupWithMode = (oldStatus: string, mode = 'OFFER_ACCEPTED') => {
-    const { svc, prisma, rolesService } = makeService()
+    const { svc, prisma, rolesService, employeeHandoff } = makeService()
     prisma.offer.findUnique.mockResolvedValue(
       makeOffer({ status: oldStatus, application: makeApplication() }),
     )
     prisma.orgSetting.findUnique.mockResolvedValue({ id: 'singleton', headcountCountsOn: mode })
     prisma.offer.update.mockResolvedValue(makeOffer({ status: oldStatus }))
-    return { svc, prisma, rolesService }
+    return { svc, prisma, rolesService, employeeHandoff }
   }
 
   it('SENT→ACCEPTED: calls incrementFilled once', async () => {
@@ -206,10 +234,14 @@ describe('OffersService.setStatus (mode=OFFER_ACCEPTED)', () => {
   })
 
   it('ACCEPTED→JOINED: does NOT double-increment (both are counting)', async () => {
-    const { svc, rolesService } = setupWithMode('ACCEPTED')
+    const { svc, rolesService, employeeHandoff } = setupWithMode('ACCEPTED')
     await svc.setStatus('offer1', 'JOINED')
     expect(rolesService.incrementFilled).not.toHaveBeenCalled()
     expect(rolesService.decrementFilled).not.toHaveBeenCalled()
+    expect(employeeHandoff.createFromJoinedOffer).toHaveBeenCalledWith(
+      'offer1',
+      expect.anything(),
+    )
   })
 
   it('ACCEPTED→REJECTED: calls decrementFilled once', async () => {
@@ -253,21 +285,25 @@ describe('OffersService.setStatus (mode=OFFER_ACCEPTED)', () => {
 
 describe('OffersService.setStatus (mode=JOINED)', () => {
   const setupJoinedMode = (oldStatus: string) => {
-    const { svc, prisma, rolesService } = makeService()
+    const { svc, prisma, rolesService, employeeHandoff } = makeService()
     prisma.offer.findUnique.mockResolvedValue(
       makeOffer({ status: oldStatus, application: makeApplication() }),
     )
     prisma.orgSetting.findUnique.mockResolvedValue({ id: 'singleton', headcountCountsOn: 'JOINED' })
     prisma.offer.update.mockResolvedValue(makeOffer({ status: oldStatus }))
-    return { svc, prisma, rolesService }
+    return { svc, prisma, rolesService, employeeHandoff }
   }
 
   it('ACCEPTED→JOINED: increments (only JOINED counts in this mode)', async () => {
-    const { svc, rolesService } = setupJoinedMode('ACCEPTED')
+    const { svc, rolesService, employeeHandoff } = setupJoinedMode('ACCEPTED')
     await svc.setStatus('offer1', 'JOINED')
     expect(rolesService.incrementFilled).toHaveBeenCalledOnce()
     expect(rolesService.incrementFilled).toHaveBeenCalledWith('role1')
     expect(rolesService.decrementFilled).not.toHaveBeenCalled()
+    expect(employeeHandoff.createFromJoinedOffer).toHaveBeenCalledWith(
+      'offer1',
+      expect.anything(),
+    )
   })
 
   it('SENT→ACCEPTED: no-op (ACCEPTED does not count in JOINED mode)', async () => {

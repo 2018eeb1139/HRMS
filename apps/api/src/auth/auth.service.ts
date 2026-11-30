@@ -1,6 +1,12 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { PrismaService } from '../prisma/prisma.service'
+import { hashPassword, verifyPassword } from './password'
 
 export type GoogleProfile = { email: string; googleId: string; name: string }
 export type AuthedUser = { id: string; email: string; role: string }
@@ -29,11 +35,59 @@ export class AuthService {
     return this.jwt.sign({ sub: user.id, email: user.email, role: user.role })
   }
 
+  async loginWithPassword(email: string, password: string): Promise<string> {
+    const normalized = email.trim().toLowerCase()
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: normalized, mode: 'insensitive' },
+      },
+    })
+    if (!user?.isActive || !user.passwordHash) {
+      throw new UnauthorizedException('Invalid email or password')
+    }
+    if (!verifyPassword(password, user.passwordHash)) {
+      throw new UnauthorizedException('Invalid email or password')
+    }
+    return this.issueToken(user)
+  }
+
+  setPasswordHash(password: string): string {
+    return hashPassword(password)
+  }
+
   async devLogin(email: string): Promise<string> {
     if (!this.devLoginEnabled) throw new ForbiddenException('Dev login disabled')
     const user = await this.prisma.user.findUnique({ where: { email } })
     if (!user || !user.isActive) throw new UnauthorizedException('Unknown demo user')
     return this.issueToken(user)
+  }
+
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } })
+    if (!user?.isActive) {
+      throw new UnauthorizedException('Account not found')
+    }
+    if (!user.passwordHash) {
+      throw new BadRequestException(
+        'Password sign-in is not set up for this account. Use Google sign-in or ask HR to reset your password.',
+      )
+    }
+    if (!verifyPassword(currentPassword, user.passwordHash)) {
+      throw new UnauthorizedException('Current password is incorrect')
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException(
+        'New password must be different from your current password',
+      )
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: hashPassword(newPassword) },
+    })
   }
 
   async listDevUsers(): Promise<DevUserDto[]> {

@@ -9,8 +9,10 @@ import {
 } from "@nestjs/common";
 import {
   createDepartmentSchema,
+  createHolidaySchema,
   createSkillSchema,
   createSenioritySchema,
+  updateHolidaySchema,
   updateOrgSettingSchema,
   createStageSchema,
   updateStageSchema,
@@ -34,6 +36,23 @@ export class ConfigController {
     return ok(await this.config.listDepartments());
   }
 
+  @Get("holidays")
+  async listHolidays() {
+    return ok(await this.config.listHolidays());
+  }
+
+  @Post("holidays")
+  @Roles("ADMIN", "HR")
+  async createHoliday(@Body() body: unknown) {
+    return ok(await this.config.createHoliday(createHolidaySchema.parse(body)));
+  }
+
+  @Put("holidays/:id")
+  @Roles("ADMIN", "HR")
+  async updateHoliday(@Param("id") id: string, @Body() body: unknown) {
+    return ok(await this.config.updateHoliday(id, updateHolidaySchema.parse(body)));
+  }
+
   @Post("departments")
   @Roles("ADMIN")
   async createDepartment(@Body() body: unknown) {
@@ -49,7 +68,7 @@ export class ConfigController {
   }
 
   @Post("skills")
-  @Roles("ADMIN", "HIRING_MANAGER", "HR", "PROJECT_MANAGER", "LEADERSHIP")
+  @Roles("ADMIN", "MANAGER", "HR")
   async createSkill(@Body() body: unknown) {
     return ok(await this.config.createSkill(createSkillSchema.parse(body)));
   }

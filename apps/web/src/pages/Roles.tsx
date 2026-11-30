@@ -155,7 +155,7 @@ const PRIORITY_FILTER_ITEMS = [
   ...PRIORITY_OPTIONS.map((p) => ({ value: p, label: p })),
 ];
 
-const CAN_CREATE_ROLES = new Set(["ADMIN", "HR", "HIRING_MANAGER"]);
+const CAN_CREATE_ROLES = new Set(["ADMIN", "HR", "MANAGER"]);
 
 const EMPTY_FORM: NewRoleForm = {
   title: "",

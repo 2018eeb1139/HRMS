@@ -8,12 +8,10 @@ datasource db {
 }
 
 enum Role {
-  HR
-  HIRING_MANAGER
-  PROJECT_MANAGER
-  INTERVIEWER
-  LEADERSHIP
   ADMIN
+  HR
+  MANAGER
+  EMPLOYEE
 }
 
 enum OffboardingSettlementStatus {
@@ -46,6 +44,12 @@ enum RoleStatus {
   CLOSED
 }
 
+enum EmployeeReferralStatus {
+  SUBMITTED
+  IN_REVIEW
+  CLOSED
+}
+
 enum Priority {
   LOW
   MEDIUM
@@ -57,8 +61,9 @@ model User {
   id        String   @id @default(cuid())
   email     String   @unique
   name      String
-  googleId  String?  @unique
-  role      Role     @default(INTERVIEWER)
+  googleId      String?  @unique
+  passwordHash  String?
+  role          Role     @default(MANAGER)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
@@ -69,6 +74,9 @@ model User {
   feedbackGiven        Feedback[]         @relation("FeedbackGiven")
   savedViews           SavedView[]
   notifications        Notification[]
+  leaveApprovals       LeaveRequest[]     @relation("LeaveRequestApprovals")
+  employeeProfile      Employee?
+  employeeReferrals    EmployeeReferral[] @relation("ReferralsMade")
 }
 
 model Department {
@@ -90,54 +98,57 @@ model SeniorityLevel {
 }
 
 model Project {
-  id               String        @id @default(cuid())
-  name             String
-  client           String?
-  projectManagerId String?
-  projectManager   User?         @relation("ProjectManager", fields: [projectManagerId], references: [id])
-  startDate        DateTime?
-  endDate          DateTime?
-  status           ProjectStatus @default(PLANNED)
-  createdAt        DateTime      @default(now())
-  roles            RoleReq[]
+  id                  String              @id @default(cuid())
+  name                String
+  client              String?
+  projectManagerId    String?
+  projectManager      User?               @relation("ProjectManager", fields: [projectManagerId], references: [id])
+  startDate           DateTime?
+  endDate             DateTime?
+  status              ProjectStatus       @default(PLANNED)
+  createdAt           DateTime            @default(now())
+  roles               RoleReq[]
+  employeeAssignments EmployeeProject[]
+  timesheets          EmployeeTimesheet[]
 }
 
 model RoleReq {
-  id                     String     @id @default(cuid())
-  projectId              String?
-  project                Project?   @relation(fields: [projectId], references: [id])
-  title                  String
-  departmentId           String?
-  department             Department? @relation(fields: [departmentId], references: [id])
-  seniorityId            String?
-  seniority              SeniorityLevel? @relation(fields: [seniorityId], references: [id])
-  requiredCount          Int        @default(1)
-  filledCount            Int        @default(0)
-  location               String?
-  employmentType         String?
-  jobDescription         String?
-  responsibilities       String?
-  requiredSkills         String[]
-  preferredSkills        String[]
+  id                      String          @id @default(cuid())
+  projectId               String?
+  project                 Project?        @relation(fields: [projectId], references: [id])
+  title                   String
+  departmentId            String?
+  department              Department?     @relation(fields: [departmentId], references: [id])
+  seniorityId             String?
+  seniority               SeniorityLevel? @relation(fields: [seniorityId], references: [id])
+  requiredCount           Int             @default(1)
+  filledCount             Int             @default(0)
+  location                String?
+  employmentType          String?
+  jobDescription          String?
+  responsibilities        String?
+  requiredSkills          String[]
+  preferredSkills         String[]
   requiredYearsExperience Int?
-  education              String?
-  certifications         String?
-  languages              String[]
-  salaryRange            String?
-  priority               Priority   @default(MEDIUM)
-  status                 RoleStatus @default(DRAFT)
-  hiringManagerId        String?
-  hiringManager          User?      @relation("HiringManager", fields: [hiringManagerId], references: [id])
-  hrOwnerId              String?
-  hrOwner                User?      @relation("HrOwner", fields: [hrOwnerId], references: [id])
-  targetJoiningDate      DateTime?
-  targetClosureDate      DateTime?
-  closureReason          String?
-  closureNotes           String?
-  closedAt               DateTime?
-  createdAt              DateTime   @default(now())
+  education               String?
+  certifications          String?
+  languages               String[]
+  salaryRange             String?
+  priority                Priority        @default(MEDIUM)
+  status                  RoleStatus      @default(DRAFT)
+  hiringManagerId         String?
+  hiringManager           User?           @relation("HiringManager", fields: [hiringManagerId], references: [id])
+  hrOwnerId               String?
+  hrOwner                 User?           @relation("HrOwner", fields: [hrOwnerId], references: [id])
+  targetJoiningDate       DateTime?
+  targetClosureDate       DateTime?
+  closureReason           String?
+  closureNotes            String?
+  closedAt                DateTime?
+  createdAt               DateTime        @default(now())
 
-  applications Application[]
+  applications      Application[]
+  employeeReferrals EmployeeReferral[]
 
   @@index([projectId, status, priority])
   @@map("Roles")
@@ -172,7 +183,7 @@ model Candidate {
   email           String?
   phone           String?
   phoneNormalized String?         @unique
-  address         String?          @db.Text
+  address         String?         @db.Text
   location        String?
   currentCompany  String?
   currentRole     String?
@@ -190,9 +201,10 @@ model Candidate {
   tags            String[]
   createdAt       DateTime        @default(now())
 
-  cvFiles        CvFile[]
-  applications   Application[]
-  communications CommunicationLog[]
+  cvFiles          CvFile[]
+  applications     Application[]
+  communications   CommunicationLog[]
+  employeeReferral EmployeeReferral?
 
   @@index([email])
 }
@@ -219,33 +231,34 @@ enum ApplicationStatus {
 }
 
 model PipelineStage {
-  id         String        @id @default(cuid())
-  key        String        @unique
-  label      String
-  order      Int
-  isTerminal Boolean       @default(false)
+  id           String        @id @default(cuid())
+  key          String        @unique
+  label        String
+  order        Int
+  isTerminal   Boolean       @default(false)
   applications Application[]
 }
 
 model Application {
-  id                String            @id @default(cuid())
-  candidateId       String
-  candidate         Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  roleId            String
-  role              RoleReq           @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  currentStageId    String?
-  currentStage      PipelineStage?    @relation(fields: [currentStageId], references: [id])
-  matchScore        Int?
-  screeningSummary  String?           @db.Text
-  hrRecommendation  String?
-  status            ApplicationStatus @default(ACTIVE)
-  rejectionReason   String?
-  createdAt         DateTime          @default(now())
-  transitions       StageTransition[]
+  id               String            @id @default(cuid())
+  candidateId      String
+  candidate        Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  roleId           String
+  role             RoleReq           @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  currentStageId   String?
+  currentStage     PipelineStage?    @relation(fields: [currentStageId], references: [id])
+  matchScore       Int?
+  screeningSummary String?           @db.Text
+  hrRecommendation String?
+  status           ApplicationStatus @default(ACTIVE)
+  rejectionReason  String?
+  createdAt        DateTime          @default(now())
+  transitions      StageTransition[]
 
   communications CommunicationLog[]
   interviews     Interview[]
-  offer          Offer?
+  offer            Offer?
+  employeeReferral EmployeeReferral?
 
   @@unique([candidateId, roleId])
   @@index([roleId, currentStageId, status])
@@ -306,20 +319,20 @@ enum InterviewStatus {
 }
 
 model Interview {
-  id            String          @id @default(cuid())
-  applicationId String
-  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  stageKey      String?
+  id             String          @id @default(cuid())
+  applicationId  String
+  application    Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  stageKey       String?
   interviewerIds String[]
-  scheduledAt   DateTime
-  durationMin   Int             @default(60)
-  meetingLink   String?
-  icsUid        String
-  googleEventId String?
-  status        InterviewStatus @default(SCHEDULED)
-  createdAt     DateTime        @default(now())
+  scheduledAt    DateTime
+  durationMin    Int             @default(60)
+  meetingLink    String?
+  icsUid         String
+  googleEventId  String?
+  status         InterviewStatus @default(SCHEDULED)
+  createdAt      DateTime        @default(now())
 
-  feedback      Feedback[]
+  feedback Feedback[]
 
   @@index([applicationId])
   @@index([scheduledAt, status])
@@ -395,19 +408,19 @@ enum JoiningRisk {
 }
 
 model Offer {
-  id                   String      @id @default(cuid())
-  applicationId        String      @unique
-  application          Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  id                   String       @id @default(cuid())
+  applicationId        String       @unique
+  application          Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   offeredSalary        String?
   offerDate            DateTime?
-  status               OfferStatus @default(TO_BE_PREPARED)
+  status               OfferStatus  @default(TO_BE_PREPARED)
   expectedJoiningDate  DateTime?
   confirmedJoiningDate DateTime?
   noticePeriod         String?
   documentsPending     String[]
   joiningRisk          JoiningRisk?
-  notes                String?     @db.Text
-  createdAt            DateTime    @default(now())
+  notes                String?      @db.Text
+  createdAt            DateTime     @default(now())
   offboarding          Offboarding?
 
   @@index([status])
@@ -415,18 +428,292 @@ model Offer {
 }
 
 model Offboarding {
-  id                         String    @id @default(cuid())
-  offerId                    String    @unique
-  offer                      Offer     @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  id                         String                      @id @default(cuid())
+  offerId                    String?                     @unique
+  offer                      Offer?                      @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  employeeId                 String?                     @unique
+  employee                   Employee?                   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   lastWorkingDate            DateTime
-  knowledgeTransferCompleted Boolean   @default(false)
-  managerApprovalReceived    Boolean   @default(false)
-  assetsIssued               Boolean   @default(false)
-  assetsReturned             Boolean   @default(false)
+  knowledgeTransferCompleted Boolean                     @default(false)
+  managerApprovalReceived    Boolean                     @default(false)
+  assetsIssued               Boolean                     @default(false)
+  assetsReturned             Boolean                     @default(false)
+  resignationReason          String?                     @db.Text
+  submittedByEmployeeAt      DateTime?
   settlementStartedAt        DateTime?
   settlementStatus           OffboardingSettlementStatus @default(NOT_STARTED)
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+}
+
+enum EmployeeAttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  REMOTE
+  ON_LEAVE
+}
+
+enum EmployeeTimesheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  PROBATION
+  PIP
+}
+
+enum LeaveType {
+  CASUAL_LEAVE
+  SICK_LEAVE
+}
+
+enum LeaveDurationType {
+  FULL_DAY
+  HALF_DAY
+}
+
+enum LeaveSession {
+  FIRST_HALF
+  SECOND_HALF
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Employee {
+  id                   String                 @id @default(cuid())
+  userId               String                 @unique
+  user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                 String
+  initials             String
+  email                String
+  department           String?
+  designation          String?
+  managerId            String?
+  manager              Employee?              @relation("EmployeeReports", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports        Employee[]             @relation("EmployeeReports")
+  joinedDate           DateTime?
+  status               EmployeeStatus         @default(ACTIVE)
+  location                       String?
+  phone                          String?
+  address                        String?                @db.Text
+  emergencyContactName           String?
+  emergencyContactPhone          String?
+  emergencyContactRelationship   String?
+  bankAccountHolderName          String?
+  bankName                       String?
+  bankAccountNumber              String?
+  bankIfsc                       String?
+  policiesAcknowledgedAt         DateTime?
+  companyOverviewAcknowledgedAt    DateTime?
+  onboardingDocuments            EmployeeOnboardingDocument[]
+  performanceStatus    String                 @default("IN_PROGRESS")
+  reviewDueAt          DateTime?
+  goals                Json                   @default("[]")
+  selfAssessment       Json                   @default("{}")
+  managerFeedback      Json                   @default("{}")
+  attendance           EmployeeAttendance[]
+  leaveBalance         EmployeeLeaveBalance?
+  leaveRequests        LeaveRequest[]
+  timesheets           EmployeeTimesheet[]
+  projectAssignments   EmployeeProject[]
+  holidays             EmployeeHoliday[]
+  announcements        EmployeeAnnouncement[]
+  offboarding          Offboarding?
+  referralsMade        EmployeeReferral[]
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@index([department])
+  @@index([managerId])
+  @@map("employees")
+}
+
+model EmployeeReferral {
+  id                 String                 @id @default(cuid())
+  referrerUserId     String
+  referrerUser       User                   @relation("ReferralsMade", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  referrerEmployeeId String?
+  referrerEmployee   Employee?              @relation(fields: [referrerEmployeeId], references: [id], onDelete: SetNull)
+  roleId             String
+  role               RoleReq                @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  candidateId        String                 @unique
+  candidate          Candidate              @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  applicationId      String                 @unique
+  application        Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  relationship       String?
+  notes              String?                @db.Text
+  status             EmployeeReferralStatus @default(SUBMITTED)
+  submittedAt        DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@index([referrerUserId])
+  @@index([roleId])
+  @@index([submittedAt])
+  @@map("employee_referrals")
+}
+
+enum EmployeeOnboardingDocumentKind {
+  ID_PROOF
+  ADDRESS_PROOF
+  EDUCATION_CERTIFICATE
+}
+
+model EmployeeOnboardingDocument {
+  id           String                         @id @default(cuid())
+  employeeId   String
+  employee     Employee                       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  kind         EmployeeOnboardingDocumentKind
+  storageKey   String
+  originalName String
+  mimeType     String
+  uploadedAt   DateTime                       @default(now())
+
+  @@unique([employeeId, kind])
+  @@index([employeeId])
+  @@map("employee_onboarding_documents")
+}
+
+model EmployeeProject {
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([employeeId, projectId])
+  @@index([projectId])
+  @@map("employee_projects")
+}
+
+model EmployeeAttendance {
+  id         String                   @id @default(cuid())
+  employeeId String
+  employee   Employee                 @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime                 @db.Date
+  status     EmployeeAttendanceStatus @default(PRESENT)
+  checkIn    DateTime?
+  checkOut   DateTime?
+  createdAt  DateTime                 @default(now())
+
+  @@unique([employeeId, date])
+  @@index([employeeId, date])
+  @@map("employee_attendance")
+}
+
+model EmployeeLeaveBalance {
+  id         String   @id @default(cuid())
+  employeeId String   @unique
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  annualDays Int      @default(0)
+  usedDays   Int      @default(0)
+  sickDays   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@map("employee_leave_balances")
+}
+
+model LeavePolicy {
+  id            String    @id @default(cuid())
+  leaveType     LeaveType
+  annualDays    Decimal   @db.Decimal(5, 2)
+  effectiveYear Int
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([leaveType, effectiveYear])
+  @@map("leave_policies")
+}
+
+model LeaveRequest {
+  id               String             @id @default(cuid())
+  employeeId       String
+  employee         Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType        LeaveType
+  durationType     LeaveDurationType  @default(FULL_DAY)
+  startDate        DateTime           @db.Date
+  endDate          DateTime?          @db.Date
+  halfDaySession   LeaveSession?
+  days             Decimal            @db.Decimal(5, 2)
+  reason           String?            @db.Text
+  status           LeaveRequestStatus @default(PENDING)
+  requestedAt      DateTime           @default(now())
+  approvedById     String?
+  approvedBy       User?              @relation("LeaveRequestApprovals", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  rejectionReason  String?            @db.Text
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([employeeId, status])
+  @@index([status, startDate])
+  @@map("leave_requests")
+}
+
+model EmployeeTimesheet {
+  id          String                  @id @default(cuid())
+  employeeId  String
+  employee    Employee                @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  workDate    DateTime?               @db.Date
+  description String?
+  weekStart   DateTime                @db.Date
+  hours       Decimal                 @default(0) @db.Decimal(5, 2)
+  status      EmployeeTimesheetStatus @default(DRAFT)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  @@unique([employeeId, projectId, workDate])
+  @@index([employeeId, workDate])
+  @@map("employee_timesheets")
+}
+
+model EmployeeHoliday {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  name       String
+  date       DateTime @db.Date
+
+  @@index([employeeId, date])
+  @@map("employee_holidays")
+}
+
+model Holiday {
+  id      String   @id @default(cuid())
+  date    DateTime @db.Date
+  holiday String
+  type    String
+  day     String
+
+  @@unique([date, holiday])
+  @@index([date])
+  @@map("holidays")
+}
+
+model EmployeeAnnouncement {
+  id          String   @id @default(cuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title       String
+  category    String?
+  body        String   @db.Text
+  publishedAt DateTime @default(now())
+
+  @@index([employeeId, publishedAt])
+  @@map("employee_announcements")
 }
 
 // ── Alerts & Notifications ────────────────────────────────────────────────────

@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common'
 import { AuthService } from './auth.service'
+import { hashPassword } from './password'
 
 const jwt = { sign: vi.fn(() => 'signed.jwt.token') }
 
@@ -35,6 +40,95 @@ describe('AuthService.validateGoogleUser', () => {
     const svc = new AuthService({} as never, jwt as never)
     expect(svc.issueToken({ id: 'u1', email: 'a@picode.example', role: 'HR' })).toBe('signed.jwt.token')
     expect(jwt.sign).toHaveBeenCalledWith({ sub: 'u1', email: 'a@picode.example', role: 'HR' })
+  })
+})
+
+describe('AuthService.loginWithPassword', () => {
+  it('returns a token when password matches', async () => {
+    const stored = hashPassword('123456')
+    const prisma = {
+      user: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'u1',
+          email: 'admin@picode.xyz',
+          role: 'ADMIN',
+          isActive: true,
+          passwordHash: stored,
+        }),
+      },
+    }
+    const svc = new AuthService(prisma as never, jwt as never)
+    const token = await svc.loginWithPassword('admin@picode.xyz', '123456')
+    expect(token).toBe('signed.jwt.token')
+  })
+
+  it('rejects invalid credentials', async () => {
+    const prisma = {
+      user: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'u1',
+          email: 'admin@picode.xyz',
+          role: 'ADMIN',
+          isActive: true,
+          passwordHash: hashPassword('123456'),
+        }),
+      },
+    }
+    const svc = new AuthService(prisma as never, jwt as never)
+    await expect(svc.loginWithPassword('admin@picode.xyz', 'nope')).rejects.toThrow(
+      UnauthorizedException,
+    )
+  })
+})
+
+describe('AuthService.changePassword', () => {
+  it('updates password when current password is correct', async () => {
+    const stored = hashPassword('123456')
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'u1',
+          isActive: true,
+          passwordHash: stored,
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    }
+    const svc = new AuthService(prisma as never, jwt as never)
+    await svc.changePassword('u1', '123456', 'newsecret')
+    expect(prisma.user.update).toHaveBeenCalled()
+  })
+
+  it('rejects incorrect current password', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'u1',
+          isActive: true,
+          passwordHash: hashPassword('123456'),
+        }),
+      },
+    }
+    const svc = new AuthService(prisma as never, jwt as never)
+    await expect(svc.changePassword('u1', 'wrong', 'newsecret')).rejects.toThrow(
+      UnauthorizedException,
+    )
+  })
+
+  it('rejects when new password equals current', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'u1',
+          isActive: true,
+          passwordHash: hashPassword('123456'),
+        }),
+      },
+    }
+    const svc = new AuthService(prisma as never, jwt as never)
+    await expect(svc.changePassword('u1', '123456', '123456')).rejects.toThrow(
+      BadRequestException,
+    )
   })
 })
 

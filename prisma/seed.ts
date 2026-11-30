@@ -1,107 +1,62 @@
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../apps/api/src/auth/password";
+
 const prisma = new PrismaClient();
+const DEFAULT_USER_PASSWORD = process.env.SEED_USER_PASSWORD ?? "123456";
 
 const DEFAULT_SKILLS = [
   "JavaScript",
   "TypeScript",
   "React",
-  "Next.js",
   "Node.js",
-  "NestJS",
-  "Python",
-  "Django",
-  "Java",
-  "Spring Boot",
-  "Go",
-  "GraphQL",
-  "REST APIs",
   "PostgreSQL",
-  "MongoDB",
-  "Redis",
-  "AWS",
-  "Docker",
-  "Kubernetes",
-  "CI/CD",
-  "Git",
-  "Figma",
-  "Manual Testing",
-  "Playwright",
-  "Agile/Scrum",
 ];
 
 const DEFAULT_DEPARTMENTS = [
   "Engineering",
   "Product",
   "Design",
-  "Data",
-  "Quality Assurance",
   "Human Resources",
-  "Finance",
-  "Sales",
-  "Marketing",
-  "Operations",
 ];
 
 const DEFAULT_SENIORITY_LEVELS = [
-  "Intern",
   "Junior",
   "Mid-Level",
   "Senior",
   "Lead",
-  "Principal",
   "Manager",
-  "Director",
-  "Executive",
-];
-
-const DEFAULT_PROJECTS = [
-  "Recruitment Platform Revamp",
-  "Candidate Experience Portal",
-  "Interview Scheduling Automation",
-  "Talent Analytics Dashboard",
-  "HR Operations Workflow",
 ];
 
 const DEFAULT_STAGES = [
   { key: "CV_RECEIVED", label: "CV Received", order: 0, isTerminal: false },
   { key: "AI_SCREENING", label: "AI Screening", order: 1, isTerminal: false },
-  { key: "HR_REVIEW", label: "HR Review", order: 2, isTerminal: false },
-  { key: "SHORTLISTED", label: "Shortlisted", order: 3, isTerminal: false },
-  { key: "HR_SCREEN", label: "HR Screen", order: 4, isTerminal: false },
+  { key: "ASSIGNMENT", label: "Assignment", order: 2, isTerminal: false },
   {
-    key: "TECH_INTERVIEW",
-    label: "Tech Interview",
-    order: 5,
+    key: "TECH_INTERVIEW_1",
+    label: "Technical Interview 1",
+    order: 3,
     isTerminal: false,
   },
-  { key: "HM_INTERVIEW", label: "HM Interview", order: 6, isTerminal: false },
   {
-    key: "FINAL_INTERVIEW",
-    label: "Final Interview",
-    order: 7,
+    key: "TECH_INTERVIEW_2",
+    label: "Technical Interview 2",
+    order: 4,
     isTerminal: false,
   },
-  { key: "SELECTED", label: "Selected", order: 8, isTerminal: false },
-  { key: "OFFER", label: "Offer", order: 9, isTerminal: false },
-  { key: "JOINED", label: "Joined", order: 10, isTerminal: true },
-  { key: "REJECTED", label: "Rejected", order: 11, isTerminal: true },
-  { key: "WITHDRAWN", label: "Withdrawn", order: 12, isTerminal: true },
-  { key: "ON_HOLD", label: "On Hold", order: 13, isTerminal: false },
+  { key: "CULTURAL_FIT", label: "Cultural Fit", order: 5, isTerminal: false },
+  { key: "OFFER", label: "Offer", order: 6, isTerminal: false },
+  { key: "JOINED", label: "Joined", order: 7, isTerminal: true },
+  { key: "REJECTED", label: "Rejected", order: 8, isTerminal: true },
+  { key: "WITHDRAWN", label: "Withdrawn", order: 9, isTerminal: true },
+  { key: "ON_HOLD", label: "On Hold", order: 10, isTerminal: false },
 ];
 
 // Demo users for dev-login (DEV_LOGIN_ENABLED=true only).
-// NEVER modify isActive or add real users here for production.
 const DEMO_USERS = [
-  { email: "admin@picode.example", name: "Picode Admin", role: "ADMIN" },
-  { email: "amanpratapchandra1999@gmail.com", name: "Hana HR", role: "HR" },
-  { email: "hm@picode.example", name: "Hiro Manager", role: "HIRING_MANAGER" },
-  { email: "pm@picode.example", name: "Pat PM", role: "PROJECT_MANAGER" },
-  {
-    email: "interviewer@picode.example",
-    name: "Ivy Interviewer",
-    role: "INTERVIEWER",
-  },
-  { email: "lead@picode.example", name: "Lee Leadership", role: "LEADERSHIP" },
+  { email: "admin@picode.xyz", name: "Picode Admin", role: "ADMIN" as const },
+  { email: "hr@picode.xyz", name: "Hana HR", role: "HR" as const },
+  { email: "manager@picode.xyz", name: "Morgan Manager", role: "MANAGER" as const },
+  { email: "employee@picode.xyz", name: "Evan Employee", role: "EMPLOYEE" as const },
 ];
 
 async function main() {
@@ -111,15 +66,133 @@ async function main() {
     create: { id: "singleton", headcountCountsOn: "OFFER_ACCEPTED" },
   });
 
-  // Upsert all demo users idempotently (admin email can be overridden via env).
-  const adminEmail = process.env.ADMIN_EMAIL ?? "admin@picode.example";
+  const adminEmail = process.env.ADMIN_EMAIL ?? "admin@picode.xyz";
+  const passwordHash = hashPassword(DEFAULT_USER_PASSWORD);
+
   for (const user of DEMO_USERS) {
     const email =
-      user.email === "admin@picode.example" ? adminEmail : user.email;
+      user.email === "admin@picode.xyz" ? adminEmail : user.email;
     await prisma.user.upsert({
       where: { email },
-      update: { role: user.role as never, isActive: true },
-      create: { email, name: user.name, role: user.role as never },
+      update: {
+        name: user.name,
+        role: user.role,
+        isActive: true,
+        passwordHash,
+      },
+      create: {
+        email,
+        name: user.name,
+        role: user.role,
+        passwordHash,
+      },
+    });
+  }
+
+  const adminUser = await prisma.user.findUnique({
+    where: { email: adminEmail },
+  });
+  const hrUser = await prisma.user.findUnique({
+    where: { email: "hr@picode.xyz" },
+  });
+  const managerUser = await prisma.user.findUnique({
+    where: { email: "manager@picode.xyz" },
+  });
+  const employeeUser = await prisma.user.findUnique({
+    where: { email: "employee@picode.xyz" },
+  });
+
+  let adminEmployeeId: string | null = null;
+  if (adminUser) {
+    const adminEmployee = await prisma.employee.upsert({
+      where: { userId: adminUser.id },
+      update: {
+        name: adminUser.name,
+        initials: "PA",
+        email: adminUser.email,
+        department: "Executive",
+        designation: "Administrator",
+        managerId: null,
+      },
+      create: {
+        userId: adminUser.id,
+        name: adminUser.name,
+        initials: "PA",
+        email: adminUser.email,
+        department: "Executive",
+        designation: "Administrator",
+      },
+    });
+    adminEmployeeId = adminEmployee.id;
+  }
+
+  if (managerUser) {
+    await prisma.employee.upsert({
+      where: { userId: managerUser.id },
+      update: {
+        name: managerUser.name,
+        initials: "MM",
+        email: managerUser.email,
+        department: "Engineering",
+        designation: "Engineering Manager",
+        managerId: adminEmployeeId,
+      },
+      create: {
+        userId: managerUser.id,
+        name: managerUser.name,
+        initials: "MM",
+        email: managerUser.email,
+        department: "Engineering",
+        designation: "Engineering Manager",
+        managerId: adminEmployeeId,
+      },
+    });
+  }
+
+  if (hrUser) {
+    await prisma.employee.upsert({
+      where: { userId: hrUser.id },
+      update: {
+        name: hrUser.name,
+        initials: "HH",
+        email: hrUser.email,
+        department: "Human Resources",
+        designation: "HR Business Partner",
+        managerId: adminEmployeeId,
+      },
+      create: {
+        userId: hrUser.id,
+        name: hrUser.name,
+        initials: "HH",
+        email: hrUser.email,
+        department: "Human Resources",
+        designation: "HR Business Partner",
+        managerId: adminEmployeeId,
+      },
+    });
+  }
+
+  if (employeeUser && managerUser) {
+    const managerEmployee = await prisma.employee.findUnique({
+      where: { userId: managerUser.id },
+    });
+    await prisma.employee.upsert({
+      where: { userId: employeeUser.id },
+      update: {
+        name: employeeUser.name,
+        initials: "EE",
+        email: employeeUser.email,
+        managerId: managerEmployee?.id ?? null,
+      },
+      create: {
+        userId: employeeUser.id,
+        name: employeeUser.name,
+        initials: "EE",
+        email: employeeUser.email,
+        department: "Engineering",
+        designation: "Software Engineer",
+        managerId: managerEmployee?.id ?? null,
+      },
     });
   }
 
@@ -159,20 +232,7 @@ async function main() {
     });
   }
 
-  for (const name of DEFAULT_PROJECTS) {
-    const existing = await prisma.project.findFirst({ where: { name } });
-    if (!existing) {
-      await prisma.project.create({
-        data: { name, status: "PLANNED" },
-      });
-    }
-  }
-
-  console.log(`Seeded ${DEFAULT_SKILLS.length} skills`);
-  console.log(`Seeded ${DEFAULT_DEPARTMENTS.length} departments`);
-  console.log(`Seeded ${DEFAULT_SENIORITY_LEVELS.length} seniority levels`);
-  console.log(`Seeded ${DEFAULT_PROJECTS.length} default projects`);
-  console.log(`Seeded ${DEFAULT_STAGES.length} pipeline stages`);
+  console.log("Seeded org settings, 4 demo users, pipeline stages, and lookup data");
 }
 
 main()

@@ -45,7 +45,7 @@ interface HrOpsDashboard {
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 const HR_OPS_ROLES = new Set(['ADMIN', 'HR'])
-const EXEC_ROLES = new Set(['ADMIN', 'HR', 'LEADERSHIP', 'HIRING_MANAGER'])
+const EXEC_ROLES = new Set(['ADMIN', 'HR', 'MANAGER'])
 
 interface MetricCardProps {
   label: string
@@ -230,7 +230,7 @@ export function Dashboard() {
 
   const showExec = EXEC_ROLES.has(role)
   const showHrOps = HR_OPS_ROLES.has(role)
-  const showInterviewer = role === 'INTERVIEWER'
+  const showInterviewer = role === 'MANAGER'
 
   return (
     <div className="space-y-8">

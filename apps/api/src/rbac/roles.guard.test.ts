@@ -17,12 +17,12 @@ function ctx(user: unknown, required: string[] | undefined): ExecutionContext {
 describe('RolesGuard', () => {
   const guard = new RolesGuard(new Reflector())
   it('allows when no roles are required', () => {
-    expect(guard.canActivate(ctx({ role: 'INTERVIEWER' }, undefined))).toBe(true)
+    expect(guard.canActivate(ctx({ role: 'MANAGER' }, undefined))).toBe(true)
   })
   it('allows when user role is in the required set', () => {
     expect(guard.canActivate(ctx({ role: 'ADMIN' }, ['ADMIN']))).toBe(true)
   })
   it('denies when user role is not in the required set', () => {
-    expect(guard.canActivate(ctx({ role: 'INTERVIEWER' }, ['ADMIN']))).toBe(false)
+    expect(guard.canActivate(ctx({ role: 'MANAGER' }, ['ADMIN']))).toBe(false)
   })
 })

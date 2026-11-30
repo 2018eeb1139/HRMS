@@ -42,7 +42,7 @@ export class OffersController {
   }
 
   @Get()
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async list(
     @Query('status') status?: string,
     @Query('skip') skip?: string,
@@ -56,7 +56,7 @@ export class OffersController {
   }
 
   @Get('tracking/joining')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'PROJECT_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async joiningTracker() {
     return ok(await this.svc.joiningTracker())
   }
@@ -97,7 +97,7 @@ export class OffersController {
   }
 
   @Get(':id/offer-letter.pdf')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async offerLetter(@Param('id') id: string) {
     const pdf = await this.svc.generateOfferLetter(id)
     const safeId = id.replace(/[^a-z0-9-]/gi, '') || 'offer'
@@ -108,7 +108,7 @@ export class OffersController {
   }
 
   @Get(':id')
-  @Roles('ADMIN', 'HR', 'HIRING_MANAGER', 'LEADERSHIP')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async getById(@Param('id') id: string) {
     return ok(await this.svc.getById(id))
   }

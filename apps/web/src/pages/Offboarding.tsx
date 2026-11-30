@@ -44,6 +44,7 @@ interface OffboardingRow {
   projectName?: string | null;
   joiningDate?: string | null;
   offboarding: OffboardingRecord | null;
+  employeeSubmitted?: boolean;
 }
 
 type Checkpoint =
@@ -264,6 +265,7 @@ export function Offboarding() {
                         <div className="font-medium">{row.candidateName}</div>
                         <div className="text-xs text-muted-foreground">
                           Joined {fmtDate(row.joiningDate)}
+                          {row.employeeSubmitted ? " · Employee-initiated" : ""}
                         </div>
                       </Td>
                       <Td>
