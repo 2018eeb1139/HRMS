@@ -65,6 +65,7 @@ model User {
   passwordHash  String?
   role          Role     @default(MANAGER)
   isActive  Boolean  @default(true)
+  lastLoginAt   DateTime?
   createdAt DateTime @default(now())
 
   managedProjects      Project[]          @relation("ProjectManager")

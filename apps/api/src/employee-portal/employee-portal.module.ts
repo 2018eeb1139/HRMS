@@ -10,6 +10,7 @@ import {
 } from "./employee-portal.controller";
 import { EmployeePortalService } from "./employee-portal.service";
 import { PayslipPdfService } from "./payslip-pdf.service";
+import { PortalAttendanceService } from "./portal-attendance.service";
 
 @Module({
   imports: [OffersModule, EmployeesModule, ReferralsModule],
@@ -19,6 +20,7 @@ import { PayslipPdfService } from "./payslip-pdf.service";
     LeaveManagementController,
     TimesheetManagementController,
   ],
-  providers: [EmployeePortalService, PayslipPdfService],
+  providers: [EmployeePortalService, PayslipPdfService, PortalAttendanceService],
+  exports: [PortalAttendanceService],
 })
 export class EmployeePortalModule {}

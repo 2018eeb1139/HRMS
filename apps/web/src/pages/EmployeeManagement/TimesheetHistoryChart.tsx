@@ -3,16 +3,16 @@ import {
   BarChart,
   CartesianGrid,
   LabelList,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 
-type DailyHours = {
+export type DailyLoggedHours = {
   date: string;
-  draftHours: number;
-  submittedHours: number;
+  loggedHours: number;
 };
 
 function fromDateKey(value: string): Date {
@@ -50,18 +50,16 @@ function DateAxisTick({
 export default function TimesheetHistoryChart({
   data,
   maxHours,
-  projectName,
 }: {
-  data: DailyHours[];
+  data: DailyLoggedHours[];
   maxHours: number;
-  projectName?: string;
 }) {
   const ticks = Array.from(
     { length: maxHours / 2 + 1 },
     (_, index) => index * 2,
   );
   return (
-    <div className="h-[340px] w-full" aria-label="Daily hours by status">
+    <div className="h-[340px] w-full" aria-label="Logged in hours per day">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
@@ -97,48 +95,39 @@ export default function TimesheetHistoryChart({
               borderRadius: "0.75rem",
               color: "var(--foreground)",
             }}
-            labelFormatter={(value) => {
-              const dateLabel = formatDate(String(value), {
+            labelFormatter={(value) =>
+              formatDate(String(value), {
                 weekday: "long",
                 month: "short",
                 day: "numeric",
                 year: "numeric",
-              });
-              return projectName ? `${dateLabel} · ${projectName}` : dateLabel;
-            }}
-            formatter={(value, name) => {
-              const label =
-                name === "Draft" || name === "draftHours" ? "Draft" : "Submitted";
-              return [`${Number(value).toLocaleString()} hrs`, label];
+              })
+            }
+            formatter={(value) => [
+              `${Number(value).toLocaleString()} hrs`,
+              "Logged in",
+            ]}
+          />
+          <ReferenceLine
+            y={8}
+            stroke="var(--muted-foreground)"
+            strokeDasharray="4 4"
+            label={{
+              value: "8h minimum",
+              position: "insideTopRight",
+              fill: "var(--muted-foreground)",
+              fontSize: 11,
             }}
           />
           <Bar
-            dataKey="draftHours"
-            name="Draft"
-            stackId="hours"
-            fill="#fbbf24"
+            dataKey="loggedHours"
+            name="Logged in"
+            fill="#818cf8"
             radius={[6, 6, 0, 0]}
             maxBarSize={48}
           >
             <LabelList
-              dataKey="draftHours"
-              position="top"
-              formatter={(value) => (Number(value) ? `${value}h` : "")}
-              fill="var(--foreground)"
-              fontSize={12}
-              fontWeight={600}
-            />
-          </Bar>
-          <Bar
-            dataKey="submittedHours"
-            name="Submitted"
-            stackId="hours"
-            fill="#34d399"
-            radius={[6, 6, 0, 0]}
-            maxBarSize={48}
-          >
-            <LabelList
-              dataKey="submittedHours"
+              dataKey="loggedHours"
               position="top"
               formatter={(value) => (Number(value) ? `${value}h` : "")}
               fill="var(--foreground)"

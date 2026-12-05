@@ -13,8 +13,6 @@ import type {
   LeaveRequestListQuery,
   ManagerPerformanceFeedbackInput,
   SavePerformanceDraftInput,
-  SubmitEmployeeDraftTimesheets,
-  SubmitEmployeeTimesheet,
   UpdateEmployeeProfileInput,
   WeeklyTimesheetOverviewQuery,
 } from "./employee-portal.schemas";
@@ -28,6 +26,7 @@ import {
 } from "./employee-hierarchy";
 import { EmployeeOnboardingService } from "../employees/employee-onboarding.service";
 import { PayslipPdfService } from "./payslip-pdf.service";
+import { PortalAttendanceService } from "./portal-attendance.service";
 
 @Injectable()
 export class EmployeePortalService {
@@ -35,6 +34,7 @@ export class EmployeePortalService {
     private readonly prisma: PrismaService,
     private readonly payslipPdf: PayslipPdfService,
     private readonly onboarding: EmployeeOnboardingService,
+    private readonly portalAttendance: PortalAttendanceService,
   ) {}
 
   private toNumber(value: Prisma.Decimal | number | string | null | undefined): number {
@@ -228,35 +228,6 @@ export class EmployeePortalService {
         },
       });
     }
-  }
-
-  /** Past Mon–Fri in the current month with no timesheet row and not on leave. */
-  private unloggedPastWeekdaysInMonth(
-    loggedDateKeys: Set<string>,
-    leaveDateKeys: Set<string>,
-    reference = new Date(),
-  ): string[] {
-    const year = reference.getUTCFullYear();
-    const month = reference.getUTCMonth();
-    const today = new Date(Date.UTC(year, month, reference.getUTCDate()));
-    const unlogged: string[] = [];
-    const cursor = new Date(Date.UTC(year, month, 1));
-
-    while (cursor < today) {
-      const weekday = cursor.getUTCDay();
-      const key = cursor.toISOString().slice(0, 10);
-      if (
-        weekday >= 1 &&
-        weekday <= 5 &&
-        !loggedDateKeys.has(key) &&
-        !leaveDateKeys.has(key)
-      ) {
-        unlogged.push(key);
-      }
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-
-    return unlogged;
   }
 
   private async ensureDefaultLeavePolicies(year: number) {
@@ -782,134 +753,12 @@ export class EmployeePortalService {
     });
   }
 
-  async submitTimesheets(userId: string, input: SubmitEmployeeTimesheet) {
-    const employeeId = await this.getEmployeeId(userId);
-    const today = new Date();
-    const todayDate = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-    );
-    const dates = input.entries.map((entry) => new Date(`${entry.date}T00:00:00.000Z`));
-    if (dates.some((date) => date >= todayDate)) {
-      throw new BadRequestException(
-        "Timesheets can only be submitted for past dates",
-      );
-    }
-
-    try {
-      return await this.prisma.$transaction(async (transaction) => {
-        const assignment = await transaction.employeeProject.findUnique({
-          where: {
-            employeeId_projectId: { employeeId, projectId: input.projectId },
-          },
-          select: { projectId: true },
-        });
-        if (!assignment) {
-          throw new ForbiddenException("You are not assigned to this project");
-        }
-
-        const leaveDays = await transaction.employeeAttendance.findMany({
-          where: {
-            employeeId,
-            status: "ON_LEAVE",
-            date: { in: dates },
-          },
-          select: { date: true },
-        });
-        if (leaveDays.length) {
-          throw new ConflictException(
-            "Timesheets cannot be submitted for leave dates",
-          );
-        }
-
-        const existing = await transaction.employeeTimesheet.findMany({
-          where: {
-            employeeId,
-            projectId: input.projectId,
-            workDate: { in: dates },
-          },
-          select: { workDate: true },
-        });
-        if (existing.length) {
-          const duplicateDate = existing[0].workDate
-            ?.toISOString()
-            .slice(0, 10);
-          throw new ConflictException(
-            `A timesheet already exists for ${duplicateDate ?? "a selected date"} and project`,
-          );
-        }
-
-        const description = input.description?.trim() || null;
-        const entries = await Promise.all(
-          input.entries.map(({ date, hours }) => {
-            const workDate = new Date(`${date}T00:00:00.000Z`);
-            const weekStart = new Date(workDate);
-            const dayOfWeek = (weekStart.getUTCDay() + 6) % 7;
-            weekStart.setUTCDate(weekStart.getUTCDate() - dayOfWeek);
-            return transaction.employeeTimesheet.create({
-              data: {
-                employeeId,
-                projectId: input.projectId,
-                workDate,
-                weekStart,
-                hours,
-                status: input.status,
-                description,
-              },
-              include: { project: { select: { id: true, name: true } } },
-            });
-          }),
-        );
-        return entries;
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        throw new ConflictException(
-          "A timesheet already exists for a selected date and project",
-        );
-      }
-      throw error;
-    }
-  }
-
-  async submitDraftTimesheets(
-    userId: string,
-    input: SubmitEmployeeDraftTimesheets,
-  ) {
-    const employeeId = await this.getEmployeeId(userId);
-    const assignment = await this.prisma.employeeProject.findUnique({
-      where: {
-        employeeId_projectId: { employeeId, projectId: input.projectId },
-      },
-      select: { projectId: true },
-    });
-    if (!assignment) {
-      throw new ForbiddenException("You are not assigned to this project");
-    }
-
-    return this.prisma.employeeTimesheet.updateMany({
-      where: {
-        employeeId,
-        projectId: input.projectId,
-        status: "DRAFT",
-        workDate: {
-          gte: new Date(`${input.startDate}T00:00:00.000Z`),
-          lte: new Date(`${input.endDate}T23:59:59.999Z`),
-        },
-      },
-      data: { status: "SUBMITTED" },
-    });
-  }
-
   async getDashboard(userId: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { userId },
       include: {
         manager: { select: { name: true, designation: true } },
         onboardingDocuments: { select: { kind: true } },
-        attendance: { orderBy: { date: "desc" }, take: 5 },
         leaveBalance: true,
         timesheets: {
           orderBy: [{ workDate: "desc" }, { weekStart: "desc" }],
@@ -943,65 +792,41 @@ export class EmployeePortalService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
     );
 
-    const [draftTimesheets, pendingDraftCount, monthTimesheets, leaveInMonth] =
+    const [monthTimesheetHours, todayAttendance, recentAttendance] =
       await Promise.all([
-        this.prisma.employeeTimesheet.findMany({
-          where: { employeeId: employee.id, status: "DRAFT" },
-          orderBy: [{ workDate: "desc" }, { weekStart: "desc" }],
-        }),
-        this.prisma.employeeTimesheet.count({
-          where: { employeeId: employee.id, status: "DRAFT" },
-        }),
-        this.prisma.employeeTimesheet.findMany({
+        this.prisma.employeeTimesheet.aggregate({
           where: {
             employeeId: employee.id,
-            workDate: { gte: monthStart, lt: todayStart },
+            workDate: { gte: monthStart, lte: todayStart },
           },
-          select: { workDate: true },
+          _sum: { hours: true },
+        }),
+        this.prisma.employeeAttendance.findUnique({
+          where: {
+            employeeId_date: { employeeId: employee.id, date: todayStart },
+          },
         }),
         this.prisma.employeeAttendance.findMany({
-          where: {
-            employeeId: employee.id,
-            status: "ON_LEAVE",
-            date: { gte: monthStart, lt: todayStart },
-          },
-          select: { date: true },
+          where: { employeeId: employee.id },
+          orderBy: { date: "desc" },
+          take: 5,
         }),
       ]);
 
-    const loggedDateKeys = new Set(
-      monthTimesheets
-        .map((entry) => entry.workDate?.toISOString().slice(0, 10))
-        .filter((value): value is string => Boolean(value)),
-    );
-    const leaveDateKeys = new Set(
-      leaveInMonth.map((entry) => entry.date.toISOString().slice(0, 10)),
-    );
-    const unloggedDays = this.unloggedPastWeekdaysInMonth(
-      loggedDateKeys,
-      leaveDateKeys,
-      now,
-    );
+    const todaySerialized = todayAttendance
+      ? this.portalAttendance.serializeAttendanceRecord(todayAttendance, now)
+      : null;
 
     const pendingActions = [
-      ...unloggedDays
-        .slice()
-        .reverse()
-        .map((day) => ({
-          type: "TIMESHEET",
-          label: `Log timesheet for ${day}`,
-          href: "/employee/attendance",
-        })),
-      ...draftTimesheets.map((timesheet) => {
-        const day = (timesheet.workDate ?? timesheet.weekStart)
-          .toISOString()
-          .slice(0, 10);
-        return {
-          type: "TIMESHEET",
-          label: `Submit draft for ${day}`,
-          href: "/employee/attendance",
-        };
-      }),
+      ...(todaySerialized?.checkIn && !todaySerialized.checkOut
+        ? [
+            {
+              type: "ATTENDANCE",
+              label: "Use Check out when you finish work for the day",
+              href: "/employee/attendance",
+            },
+          ]
+        : []),
       ...(!employee.emergencyContactName
         ? [
             {
@@ -1037,14 +862,17 @@ export class EmployeePortalService {
         location: employee.location,
       },
       attendance: {
-        today: employee.attendance[0] ?? null,
-        recent: employee.attendance,
+        today: todayAttendance
+          ? this.portalAttendance.serializeAttendanceRecord(todayAttendance, now)
+          : null,
+        recent: recentAttendance.map((record) =>
+          this.portalAttendance.serializeAttendanceRecord(record, now),
+        ),
       },
       leave: employee.leaveBalance,
       timesheets: {
         recent: employee.timesheets,
-        pendingCount: unloggedDays.length,
-        draftCount: pendingDraftCount,
+        hoursThisMonth: this.toNumber(monthTimesheetHours._sum.hours),
       },
       performance: {
         status: employee.performanceStatus,

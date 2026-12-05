@@ -1,8 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { apiGet, saveTokenFromHash, getToken, clearToken } from "../api/client";
+import {
+  apiGet,
+  apiSend,
+  saveTokenFromHash,
+  getToken,
+  clearToken,
+} from "../api/client";
 
-export type Me = { id: string; email: string; role: string };
+export type Me = {
+  id: string;
+  email: string;
+  role: string;
+  lastLoginAt?: string | null;
+};
 
 type AuthContextValue = {
   me: Me | null;
@@ -38,9 +49,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       me,
       loading,
       logout: () => {
-        clearToken();
-        setMe(null);
-        window.location.reload();
+        void (async () => {
+          if (getToken()) {
+            try {
+              await apiSend("/auth/logout", "POST", {});
+            } catch {
+              /* still clear local session */
+            }
+          }
+          clearToken();
+          setMe(null);
+          window.location.assign("/login");
+        })();
       },
     }),
     [me, loading],

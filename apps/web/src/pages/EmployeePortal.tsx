@@ -120,8 +120,7 @@ type EmployeeDashboardResponse = {
   };
   leave: { annualDays: number; usedDays: number; sickDays: number } | null;
   timesheets: {
-    pendingCount: number;
-    draftCount?: number;
+    hoursThisMonth?: number;
     recent: Array<{ id: string; weekStart: string; status: string }>;
   };
   performance: { status: string; reviewDueAt?: string | null };
@@ -305,20 +304,16 @@ export function EmployeeDashboard() {
         />
         <Stat
           label="Leave balance"
-          value={leaveQuery.isLoading ? "Loading…" : `${leaveAvailable} days`}
+          value={
+            leaveQuery.isLoading ? "Loading…" : `${leaveAvailable} days`
+          }
           detail={leaveDetail}
           icon={WalletCards}
         />
         <Stat
-          label="Timesheets"
-          value={`${dashboard?.timesheets.pendingCount ?? 0}`}
-          detail={
-            dashboard
-              ? `${dashboard.timesheets.draftCount ?? 0} draft · ${dashboard.timesheets.pendingCount} day${
-                  dashboard.timesheets.pendingCount === 1 ? "" : "s"
-                } to log`
-              : "No timesheet data"
-          }
+          label="Hours (month)"
+          value={`${(dashboard?.timesheets.hoursThisMonth ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })}h`}
+          detail="Synced from portal attendance"
           icon={Clock3}
         />
         <Stat
@@ -361,14 +356,8 @@ export function EmployeeDashboard() {
                 WalletCards,
               ],
               [
-                "Submit timesheet",
-                "Log your project hours",
-                "/employee/attendance",
-                Clock3,
-              ],
-              [
-                "Request correction",
-                "Fix an attendance entry",
+                "View attendance",
+                "Check-in, check-out, and hours",
                 "/employee/attendance",
                 CalendarDays,
               ],
@@ -444,20 +433,18 @@ export function EmployeeDashboard() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {(holidaysQuery.data ?? []).map((holiday) => (
-              <div key={holiday.id} className="flex items-center gap-3">
+              <div
+                key={holiday.id}
+                className="flex items-center gap-3"
+              >
                 <span className="w-14 rounded-md bg-muted px-2 py-1 text-center text-xs font-medium">
-                  {new Date(`${holiday.date}T00:00:00`).toLocaleDateString(
-                    undefined,
-                    {
-                      month: "short",
-                      day: "numeric",
-                    },
-                  )}
+                  {new Date(`${holiday.date}T00:00:00`).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })}
                 </span>
                 <span className="flex-1 text-sm">{holiday.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {holiday.type}
-                </span>
+                <span className="text-xs text-muted-foreground">{holiday.type}</span>
               </div>
             ))}
             {holidaysQuery.isLoading && (
@@ -473,10 +460,10 @@ export function EmployeeDashboard() {
             {!holidaysQuery.isLoading &&
               !holidaysQuery.error &&
               !holidaysQuery.data?.length && (
-                <p className="text-sm text-muted-foreground">
-                  No upcoming holidays in the next month.
-                </p>
-              )}
+              <p className="text-sm text-muted-foreground">
+                No upcoming holidays in the next month.
+              </p>
+            )}
           </CardContent>
         </Panel>
         <Panel>
@@ -529,7 +516,9 @@ export function EmployeeAnnouncements() {
     ["employee-portal", "dashboard"],
     "/employee-portal/dashboard",
   );
-  const announcement = data?.announcements.find((item) => item.id === selected);
+  const announcement = data?.announcements.find(
+    (item) => item.id === selected,
+  );
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -588,7 +577,9 @@ export function EmployeeAnnouncements() {
         onClose={() => setOpen(false)}
         title={announcement?.title ?? ""}
       >
-        <p className="text-sm text-muted-foreground">{announcement?.body}</p>
+        <p className="text-sm text-muted-foreground">
+          {announcement?.body}
+        </p>
       </Modal>
     </div>
   );
@@ -627,16 +618,12 @@ export function EmployeeSettings() {
     setSubmitting(true);
     try {
       await apiSend("/auth/change-password", "POST", parsed.data);
-      setSuccess(
-        "Your password was updated. Use the new password next time you sign in.",
-      );
+      setSuccess("Your password was updated. Use the new password next time you sign in.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update password.",
-      );
+      setError(err instanceof Error ? err.message : "Could not update password.");
     } finally {
       setSubmitting(false);
     }
@@ -708,19 +695,12 @@ export function EmployeeSettings() {
                 </p>
               )}
               {success && (
-                <p
-                  role="status"
-                  className="text-sm text-emerald-600 dark:text-emerald-400"
-                >
+                <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">
                   {success}
                 </p>
               )}
               <div>
-                <Button
-                  type="submit"
-                  loading={submitting}
-                  disabled={submitting}
-                >
+                <Button type="submit" loading={submitting} disabled={submitting}>
                   Update password
                 </Button>
               </div>
@@ -771,7 +751,9 @@ function PasswordField({
           {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+      {hint && (
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      )}
     </Field>
   );
 }

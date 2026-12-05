@@ -36,6 +36,7 @@ function setup() {
     },
     employeeAttendance: {
       findMany: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
     },
     leaveRequest: {
@@ -46,6 +47,7 @@ function setup() {
     employeeTimesheet: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
+      aggregate: vi.fn().mockResolvedValue({ _sum: { hours: 0 } }),
       updateMany: vi.fn().mockResolvedValue({ count: 2 }),
     },
     holiday: {
@@ -65,11 +67,30 @@ function setup() {
       tasks: [],
     }),
   };
+  const portalAttendance = {
+    serializeAttendanceRecord: vi.fn(
+      (record: {
+        date: Date;
+        checkIn: Date | null;
+        checkOut: Date | null;
+      }) => ({
+        id: "att",
+        date: record.date.toISOString().slice(0, 10),
+        status: "PRESENT",
+        checkIn: record.checkIn?.toISOString() ?? null,
+        checkOut: record.checkOut?.toISOString() ?? null,
+        workedHours: null,
+        meetsMinimum: null,
+        minimumHours: 8,
+      }),
+    ),
+  };
   return {
     service: new EmployeePortalService(
       prisma as never,
       payslipPdf as never,
       onboarding as never,
+      portalAttendance as never,
     ),
     prisma,
     transaction,
@@ -214,207 +235,98 @@ describe("EmployeePortalService timesheets", () => {
     );
   });
 
-  it("rejects work for a project not assigned to the employee", async () => {
-    const { service, transaction } = setup();
-    transaction.employeeProject.findUnique.mockResolvedValue(null);
-    await expect(
-      service.submitTimesheets(userId, {
-        projectId,
-        status: "SUBMITTED",
-        entries: [{ date: "2025-03-10", hours: 8 }],
-      }),
-    ).rejects.toThrow(ForbiddenException);
-    expect(transaction.employeeTimesheet.create).not.toHaveBeenCalled();
-  });
-
-  it("rejects current and future dates", async () => {
+  it("aggregates month hours on dashboard", async () => {
     const { service, prisma } = setup();
-    const today = new Date().toISOString().slice(0, 10);
-    await expect(
-      service.submitTimesheets(userId, {
-        projectId,
-        status: "SUBMITTED",
-        entries: [{ date: today, hours: 8 }],
-      }),
-    ).rejects.toThrow(BadRequestException);
-    expect(prisma.$transaction).not.toHaveBeenCalled();
-  });
-
-  it("rejects dates recorded as leave", async () => {
-    const { service, transaction } = setup();
-    transaction.employeeAttendance.findMany.mockResolvedValue([
-      { date: new Date("2025-03-10T00:00:00.000Z") },
-    ]);
-    await expect(
-      service.submitTimesheets(userId, {
-        projectId,
-        status: "SUBMITTED",
-        entries: [{ date: "2025-03-10", hours: 8 }],
-      }),
-    ).rejects.toThrow(ConflictException);
-    expect(transaction.employeeTimesheet.create).not.toHaveBeenCalled();
-  });
-
-  it("rejects duplicate employee/project/date entries", async () => {
-    const { service, transaction } = setup();
-    transaction.employeeTimesheet.findMany.mockResolvedValue([
-      { workDate: new Date("2025-03-10T00:00:00.000Z") },
-    ]);
-    await expect(
-      service.submitTimesheets(userId, {
-        projectId,
-        status: "DRAFT",
-        entries: [{ date: "2025-03-10", hours: 8 }],
-      }),
-    ).rejects.toThrow(ConflictException);
-    expect(transaction.employeeTimesheet.create).not.toHaveBeenCalled();
-  });
-
-  it("saves multiple dates transactionally with per-date hours", async () => {
-    const { service, prisma, transaction } = setup();
-    const result = await service.submitTimesheets(userId, {
-      projectId,
-      status: "SUBMITTED",
-      description: "Feature work",
-      entries: [
-        { date: "2025-03-10", hours: 6.5 },
-        { date: "2025-03-11", hours: 7 },
-      ],
+    prisma.employeeTimesheet.aggregate.mockResolvedValue({
+      _sum: { hours: 40 },
     });
-
-    expect(prisma.$transaction).toHaveBeenCalledOnce();
-    expect(transaction.employeeTimesheet.create).toHaveBeenCalledTimes(2);
-    expect(transaction.employeeTimesheet.create).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        data: expect.objectContaining({
-          employeeId,
-          projectId,
-          workDate: new Date("2025-03-10T00:00:00.000Z"),
-          weekStart: new Date("2025-03-10T00:00:00.000Z"),
-          hours: 6.5,
-          status: "SUBMITTED",
-          description: "Feature work",
-        }),
-      }),
-    );
-    expect(result).toHaveLength(2);
-  });
-
-  it("submits only this employee's drafts in the selected project and date range", async () => {
-    const { service, prisma } = setup();
-    await expect(
-      service.submitDraftTimesheets(userId, {
-        projectId,
-        startDate: "2025-03-10",
-        endDate: "2025-03-18",
-      }),
-    ).resolves.toEqual({ count: 2 });
-
-    expect(prisma.employeeTimesheet.updateMany).toHaveBeenCalledWith({
-      where: {
-        employeeId,
-        projectId,
-        status: "DRAFT",
-        workDate: {
-          gte: new Date("2025-03-10T00:00:00.000Z"),
-          lte: new Date("2025-03-18T23:59:59.999Z"),
-        },
-      },
-      data: { status: "SUBMITTED" },
+    prisma.employee.findUnique.mockResolvedValue({
+      id: employeeId,
+      name: "Aman",
+      initials: "AP",
+      email: "a@picode.example",
+      phone: "1",
+      emergencyContactName: "Parent",
+      emergencyContactPhone: "2",
+      policiesAcknowledgedAt: new Date(),
+      companyOverviewAcknowledgedAt: new Date(),
+      onboardingDocuments: [],
+      manager: null,
+      leaveBalance: null,
+      timesheets: [],
+      holidays: [],
+      announcements: [],
+      performanceStatus: "NOT_STARTED",
+      reviewDueAt: null,
+      goals: [],
+      department: null,
+      designation: null,
+      joinedDate: null,
+      status: "ACTIVE",
+      location: null,
     });
+    prisma.employeeAttendance.findUnique.mockResolvedValue(null);
+    prisma.employeeAttendance.findMany.mockResolvedValue([]);
+
+    const dashboard = await service.getDashboard(userId);
+    expect(dashboard.timesheets.hoursThisMonth).toBe(40);
+    expect(
+      dashboard.pendingActions.some((action) => action.type === "TIMESHEET"),
+    ).toBe(false);
   });
 
-  it("rejects draft submission for a project not assigned to the employee", async () => {
-    const { service, prisma } = setup();
-    prisma.employeeProject.findUnique.mockResolvedValue(null);
-    await expect(
-      service.submitDraftTimesheets(userId, {
-        projectId,
-        startDate: "2025-03-10",
-        endDate: "2025-03-18",
-      }),
-    ).rejects.toThrow(ForbiddenException);
-    expect(prisma.employeeTimesheet.updateMany).not.toHaveBeenCalled();
-  });
 });
 
 describe("EmployeePortalService dashboard", () => {
-  it("counts unlogged past weekdays in the current month for pendingCount", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-16T12:00:00.000Z"));
+  it("reminds active sessions to log out instead of manual timesheet tasks", async () => {
     const { service, prisma } = setup();
     prisma.employee.findUnique.mockResolvedValue({
       id: employeeId,
       name: "Evan Employee",
       initials: "EE",
       email: "employee@picode.example",
+      phone: "1",
+      emergencyContactName: "Emergency Contact",
+      emergencyContactPhone: "2",
+      policiesAcknowledgedAt: new Date(),
+      companyOverviewAcknowledgedAt: new Date(),
+      onboardingDocuments: [],
       department: "People",
       designation: "Employee",
       manager: undefined,
       joinedDate: null,
       status: "ACTIVE",
       location: null,
-      emergencyContactName: "Emergency Contact",
       performanceStatus: "IN_PROGRESS",
       reviewDueAt: null,
       goals: [],
-      attendance: [],
       leaveBalance: null,
-      timesheets: [
-        {
-          id: "t1",
-          status: "SUBMITTED",
-          weekStart: new Date("2026-11-09T00:00:00.000Z"),
-          workDate: new Date("2026-11-11T00:00:00.000Z"),
-        },
-      ],
+      timesheets: [],
       holidays: [],
       announcements: [],
     });
-    prisma.employeeTimesheet.findMany.mockImplementation((args?: {
-      where?: { status?: string; workDate?: unknown };
-    }) => {
-      if (args?.where?.status === "DRAFT") {
-        return Promise.resolve([
-          {
-            id: "d1",
-            status: "DRAFT",
-            weekStart: new Date("2026-11-09T00:00:00.000Z"),
-            workDate: new Date("2026-11-11T00:00:00.000Z"),
-          },
-        ]);
-      }
-      if (args?.where?.workDate) {
-        return Promise.resolve([
-          { workDate: new Date("2026-11-02T00:00:00.000Z") },
-          { workDate: new Date("2026-11-03T00:00:00.000Z") },
-          { workDate: new Date("2026-11-04T00:00:00.000Z") },
-          { workDate: new Date("2026-11-05T00:00:00.000Z") },
-          { workDate: new Date("2026-11-06T00:00:00.000Z") },
-          { workDate: new Date("2026-11-09T00:00:00.000Z") },
-          { workDate: new Date("2026-11-10T00:00:00.000Z") },
-          { workDate: new Date("2026-11-11T00:00:00.000Z") },
-        ]);
-      }
-      return Promise.resolve([]);
+    prisma.employeeTimesheet.aggregate.mockResolvedValue({
+      _sum: { hours: 16 },
     });
-    prisma.employeeTimesheet.count.mockResolvedValue(1);
+    prisma.employeeAttendance.findUnique.mockResolvedValue({
+      id: "att-1",
+      date: new Date(),
+      status: "PRESENT",
+      checkIn: new Date("2026-11-16T03:00:00.000Z"),
+      checkOut: null,
+    });
     prisma.employeeAttendance.findMany.mockResolvedValue([]);
 
     const dashboard = await service.getDashboard(userId);
-
-    expect(dashboard.timesheets.pendingCount).toBe(2);
-    expect(dashboard.timesheets.draftCount).toBe(1);
-    expect(dashboard.pendingActions[0].label).toBe(
-      "Log timesheet for 2026-11-13",
-    );
+    expect(dashboard.timesheets.hoursThisMonth).toBe(16);
     expect(
-      dashboard.pendingActions.some(
-        (action) => action.label === "Submit draft for 2026-11-11",
+      dashboard.pendingActions.some((action) => action.type === "TIMESHEET"),
+    ).toBe(false);
+    expect(
+      dashboard.pendingActions.some((action) =>
+        action.label.includes("Check out"),
       ),
     ).toBe(true);
-    vi.useRealTimers();
   });
 });
 

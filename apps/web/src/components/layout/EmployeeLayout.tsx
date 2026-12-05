@@ -29,6 +29,8 @@ import { useApiQuery } from "../../api/hooks";
 import { Badge } from "../ui/Badge";
 import { ThemeToggle } from "./ThemeToggle";
 import { useSidebarCollapsed } from "./useSidebarCollapsed";
+import { LastLoginBadge } from "./LastLoginBadge";
+import { PortalCheckoutButton } from "./PortalCheckoutButton";
 
 const ROLE_BADGE_VARIANT: Record<
   string,
@@ -408,13 +410,15 @@ export function EmployeeLayout() {
             >
               <Menu className="size-5" />
             </button>
-            <div className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
+            <div className="hidden items-center gap-3 text-sm text-muted-foreground sm:flex">
               <span>Employee Portal</span>
               <span>/</span>
               <span className="text-foreground">Workspace</span>
+              <LastLoginBadge />
             </div>
           </div>
           <div className="flex items-center gap-4">
+            <PortalCheckoutButton />
             <ThemeToggle />
             <button
               onClick={() => navigate("/employee/announcements")}

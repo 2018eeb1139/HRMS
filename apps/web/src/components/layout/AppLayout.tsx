@@ -6,6 +6,7 @@ import { Badge } from "../ui/Badge";
 import { visibleNavItems } from "./navConfig";
 import { ThemeToggle } from "./ThemeToggle";
 import { useSidebarCollapsed } from "./useSidebarCollapsed";
+import { LastLoginBadge } from "./LastLoginBadge";
 
 interface Notification {
   id: string;
@@ -130,9 +131,10 @@ export function AppLayout() {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-6">
-          <span className="text-sm text-muted-foreground hidden sm:block">
-            Staff console
-          </span>
+          <div className="hidden items-center gap-3 sm:flex">
+            <span className="text-sm text-muted-foreground">Staff console</span>
+            <LastLoginBadge />
+          </div>
           <div className="flex items-center gap-4">
             <ThemeToggle />
 

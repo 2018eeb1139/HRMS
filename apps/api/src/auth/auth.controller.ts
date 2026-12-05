@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common'
 import { AuthGuard } from '@nestjs/passport'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
@@ -13,6 +21,7 @@ import {
 } from '@picode-hr/shared'
 import type { AuthedUser } from './auth.service'
 import { PasswordResetService } from './password-reset.service'
+import { PortalAttendanceService } from '../employee-portal/portal-attendance.service'
 
 const DevLoginSchema = z.object({ email: z.string().email() })
 
@@ -26,6 +35,7 @@ export class AuthController {
   constructor(
     private auth: AuthService,
     private passwordReset: PasswordResetService,
+    private portalAttendance: PortalAttendanceService,
   ) {}
 
   @Get('google')
@@ -36,22 +46,36 @@ export class AuthController {
 
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
-  callback(@Req() req: Request, @Res() res: Response) {
-    const token = this.auth.issueToken(req.user as AuthedUser)
+  async callback(@Req() req: Request, @Res() res: Response) {
+    const user = req.user as AuthedUser
+    await this.portalAttendance.recordPortalLogin(user.id)
+    const token = this.auth.issueToken(user)
     const web = process.env.WEB_ORIGIN ?? 'http://localhost:5173'
     res.redirect(`${web}/login#token=${token}`)
   }
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  me(@Req() req: Request) {
-    return ok(req.user)
+  async me(@Req() req: Request) {
+    const user = req.user as AuthedUser
+    return ok(await this.auth.getCurrentUser(user.id))
   }
 
   @Post('login')
   async passwordLogin(@Body() body: unknown) {
     const { email, password } = PasswordLoginSchema.parse(body)
-    return ok({ token: await this.auth.loginWithPassword(email, password) })
+    const token = await this.auth.loginWithPassword(email, password)
+    const payload = this.auth.decodeTokenSubject(token)
+    if (payload) {
+      await this.portalAttendance.recordPortalLogin(payload)
+    }
+    return ok({ token })
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  async logout() {
+    return ok({ loggedOut: true })
   }
 
   @Post('forgot-password/request')
@@ -105,6 +129,11 @@ export class AuthController {
   @Post('dev-login')
   async devLogin(@Body() body: unknown) {
     const { email } = DevLoginSchema.parse(body)
-    return ok({ token: await this.auth.devLogin(email) })
+    const token = await this.auth.devLogin(email)
+    const userId = this.auth.decodeTokenSubject(token)
+    if (userId) {
+      await this.portalAttendance.recordPortalLogin(userId)
+    }
+    return ok({ token })
   }
 }

@@ -28,14 +28,13 @@ import { RolesGuard } from "../rbac/roles.guard";
 import { Roles } from "../rbac/roles.decorator";
 import { EmployeeReferralService } from "../referrals/employee-referral.service";
 import { EmployeePortalService } from "./employee-portal.service";
+import { PortalAttendanceService } from "./portal-attendance.service";
 import {
   createLeaveRequestSchema,
   employeePayslipQuerySchema,
   leaveRequestListQuerySchema,
   managerPerformanceFeedbackSchema,
   savePerformanceDraftSchema,
-  submitEmployeeDraftTimesheetsSchema,
-  submitEmployeeTimesheetSchema,
   updateEmployeeProfileSchema,
   weeklyTimesheetOverviewQuerySchema,
 } from "./employee-portal.schemas";
@@ -51,6 +50,7 @@ export class EmployeePortalController {
     private readonly offboarding: OffboardingService,
     private readonly onboarding: EmployeeOnboardingService,
     private readonly referrals: EmployeeReferralService,
+    private readonly portalAttendance: PortalAttendanceService,
   ) {}
 
   @Get("referrals/open-roles")
@@ -196,6 +196,40 @@ export class EmployeePortalController {
     return ok(await this.employeePortal.getTimesheets(request.user.id));
   }
 
+  @Get("attendance/session")
+  async attendanceSession(@Req() request: AuthenticatedRequest) {
+    return ok(
+      await this.portalAttendance.getTodaySession(request.user.id),
+    );
+  }
+
+  @Post("attendance/checkout")
+  async attendanceCheckout(@Req() request: AuthenticatedRequest) {
+    return ok(
+      await this.portalAttendance.recordPortalCheckout(request.user.id),
+    );
+  }
+
+  @Post("attendance/reopen")
+  async attendanceReopen(@Req() request: AuthenticatedRequest) {
+    return ok(
+      await this.portalAttendance.reopenTodaySession(request.user.id),
+    );
+  }
+
+  @Get("attendance")
+  async attendance(
+    @Req() request: AuthenticatedRequest,
+    @Query("month") month?: string,
+  ) {
+    const monthKey =
+      month?.trim() ||
+      new Date().toISOString().slice(0, 7);
+    return ok(
+      await this.portalAttendance.listAttendance(request.user.id, monthKey),
+    );
+  }
+
   @Get("payslip.pdf")
   async payslip(
     @Req() request: AuthenticatedRequest,
@@ -213,32 +247,6 @@ export class EmployeePortalController {
       type: "application/pdf",
       disposition: `attachment; filename="${filename}"`,
     });
-  }
-
-  @Post("timesheets")
-  async submitTimesheets(
-    @Req() request: AuthenticatedRequest,
-    @Body() body: unknown,
-  ) {
-    return ok(
-      await this.employeePortal.submitTimesheets(
-        request.user.id,
-        submitEmployeeTimesheetSchema.parse(body),
-      ),
-    );
-  }
-
-  @Post("timesheets/submit-drafts")
-  async submitDraftTimesheets(
-    @Req() request: AuthenticatedRequest,
-    @Body() body: unknown,
-  ) {
-    return ok(
-      await this.employeePortal.submitDraftTimesheets(
-        request.user.id,
-        submitEmployeeDraftTimesheetsSchema.parse(body),
-      ),
-    );
   }
 
   @Get("leave/balance")

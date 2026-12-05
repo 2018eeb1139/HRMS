@@ -35,6 +35,32 @@ export class AuthService {
     return this.jwt.sign({ sub: user.id, email: user.email, role: user.role })
   }
 
+  decodeTokenSubject(token: string): string | null {
+    try {
+      const payload = this.jwt.verify<{ sub?: string }>(token)
+      return typeof payload.sub === 'string' ? payload.sub : null
+    } catch {
+      return null
+    }
+  }
+
+  async getCurrentUser(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        lastLoginAt: true,
+      },
+    })
+    if (!user) throw new UnauthorizedException('Account not found')
+    return {
+      ...user,
+      lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+    }
+  }
+
   async loginWithPassword(email: string, password: string): Promise<string> {
     const normalized = email.trim().toLowerCase()
     const user = await this.prisma.user.findFirst({

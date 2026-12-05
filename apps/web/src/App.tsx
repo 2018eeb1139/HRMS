@@ -88,7 +88,10 @@ function AppRoutes() {
           <Route path="employee/profile" element={<EmployeeProfile />} />
           <Route path="employee/onboarding" element={<EmployeeOnboarding />} />
           <Route path="employee/attendance" element={<Attendance />} />
-          <Route path="employee/timesheets" element={<Attendance />} />
+          <Route
+            path="employee/timesheets"
+            element={<Navigate to="/employee/attendance" replace />}
+          />
           <Route
             path="employee/team/timesheets"
             element={<TeamWeeklyTimesheets />}
@@ -120,46 +123,6 @@ function AppRoutes() {
           <Route path="employee/settings" element={<EmployeeSettings />} />
           <Route path="employee/resignation" element={<Resignation />} />
           <Route path="employee/referrals" element={<EmployeeReferrals />} />
-          <Route
-            path="*"
-            element={<Navigate to="/employee/dashboard" replace />}
-          />
-        </Route>
-      </Routes>
-    );
-  }
-
-  if (me.role === "EMPLOYEE") {
-    return (
-      <Routes>
-        <Route
-          path="login"
-          element={<Navigate to="/employee/dashboard" replace />}
-        />
-        <Route element={<EmployeeLayout />}>
-          <Route
-            index
-            element={<Navigate to="/employee/dashboard" replace />}
-          />
-          <Route path="employee/dashboard" element={<EmployeeDashboard />} />
-          <Route path="employee/profile" element={<EmployeeProfile />} />
-          <Route path="employee/attendance" element={<Attendance />} />
-          <Route path="employee/timesheets" element={<Attendance />} />
-          <Route path="employee/leave" element={<LeaveManagement />} />
-          <Route path="employee/performance" element={<Performance />} />
-          <Route
-            path="employee/service-requests"
-            element={<ServiceRequests />}
-          />
-          <Route path="employee/documents" element={<Documents />} />
-          <Route path="employee/payslips" element={<EmployeePayslips />} />
-          <Route path="employee/directory" element={<EmployeeDirectory />} />
-          <Route path="employee/holidays" element={<Holidays />} />
-          <Route
-            path="employee/announcements"
-            element={<EmployeeAnnouncements />}
-          />
-          <Route path="employee/settings" element={<EmployeeSettings />} />
           <Route
             path="*"
             element={<Navigate to="/employee/dashboard" replace />}
